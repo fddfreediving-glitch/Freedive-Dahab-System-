@@ -5,20 +5,18 @@ type AnalyticsAdjustment = {
   amount?: number;
   amount_cents?: number;
   adjustment_date?: string;
-  payment_account?: string | null;
   payment_method?: string | null;
 };
 type AnalyticsPayment = Pick<Payment, 'currency' | 'payment_date' | 'amount'> & {
-  payment_account?: string | null;
   payment_method?: string | null;
   net_amount?: number;
   adjustments?: AnalyticsAdjustment[];
 };
-type AnalyticsInvoice = Pick<Invoice, 'currency' | 'status' | 'total_amount' | 'paid_amount' | 'due_date'> & {
+type AnalyticsInvoice = Pick<Invoice, 'currency' | 'status' | 'total_amount' | 'paid_amount' | 'due_date' | 'first_name' | 'last_name'> & {
   payments?: AnalyticsPayment[];
 };
 type AnalyticsExpense = Pick<Expense, 'currency' | 'status' | 'expense_date' | 'amount'> & {
-  payment_account?: string | null;
+  vendor_name?: string;
   payment_method?: string | null;
 };
 
@@ -161,8 +159,8 @@ export function getInvoiceServiceMix(
   return groups.map((group) => ({ ...group, amount: Math.round(group.amount * 100) / 100 }));
 }
 
-export interface FinanceAccountActivity {
-  account: string;
+export interface FinanceCounterpartyActivity {
+  counterparty: string;
   paymentMethod: string;
   income: number;
   adjustments: number;
@@ -170,21 +168,21 @@ export interface FinanceAccountActivity {
   net: number;
 }
 
-export function getFinanceAccountActivity(
+export function getFinanceCounterpartyActivity(
   invoices: AnalyticsInvoice[],
   expenses: AnalyticsExpense[],
   currency: string,
   startDate: string,
   endDate: string,
-): FinanceAccountActivity[] {
-  const totals = new Map<string, { account: string; paymentMethod: string; income: number; adjustments: number; expenses: number }>();
-  const getTotals = (accountValue: string | null | undefined, methodValue: string | null | undefined) => {
-    const account = accountValue?.trim() || 'Unassigned account';
+): FinanceCounterpartyActivity[] {
+  const totals = new Map<string, { counterparty: string; paymentMethod: string; income: number; adjustments: number; expenses: number }>();
+  const getTotals = (counterpartyValue: string | null | undefined, methodValue: string | null | undefined) => {
+    const counterparty = counterpartyValue?.trim() || 'Unnamed customer or supplier';
     const paymentMethod = methodValue?.trim() || 'Unspecified method';
-    const key = `${account}\u0000${paymentMethod}`;
+    const key = `${counterparty}\u0000${paymentMethod}`;
     let value = totals.get(key);
     if (!value) {
-      value = { account, paymentMethod, income: 0, adjustments: 0, expenses: 0 };
+      value = { counterparty, paymentMethod, income: 0, adjustments: 0, expenses: 0 };
       totals.set(key, value);
     }
     return value;
@@ -192,19 +190,20 @@ export function getFinanceAccountActivity(
 
   for (const invoice of invoices) {
     if (invoice.currency !== currency) continue;
+    const customerName = [invoice.first_name, invoice.last_name].filter(Boolean).join(' ');
     for (const payment of invoice.payments || []) {
       if (payment.currency !== currency) continue;
       const adjustments = payment.adjustments || [];
       if (adjustments.length === 0) {
         if (payment.payment_date >= startDate && payment.payment_date <= endDate) {
           const amount = payment.net_amount ?? payment.amount;
-          if (Number.isFinite(amount)) getTotals(payment.payment_account, payment.payment_method).income += Math.round(amount * 100);
+          if (Number.isFinite(amount)) getTotals(customerName, payment.payment_method).income += Math.round(amount * 100);
         }
         continue;
       }
 
       if (payment.payment_date >= startDate && payment.payment_date <= endDate && Number.isFinite(payment.amount)) {
-        getTotals(payment.payment_account, payment.payment_method).income += Math.round(payment.amount * 100);
+        getTotals(customerName, payment.payment_method).income += Math.round(payment.amount * 100);
       }
       for (const adjustment of adjustments) {
         if (!adjustment.adjustment_date || adjustment.adjustment_date < startDate || adjustment.adjustment_date > endDate) continue;
@@ -212,10 +211,7 @@ export function getFinanceAccountActivity(
         const amount = adjustment.amount ?? (adjustment.amount_cents === undefined ? NaN : adjustment.amount_cents / 100);
         if (!Number.isFinite(amount) || amount <= 0) continue;
         const cents = Math.round(amount * 100) * (adjustment.direction === 'credit' ? 1 : -1);
-        getTotals(
-          adjustment.payment_account ?? payment.payment_account,
-          adjustment.payment_method ?? payment.payment_method,
-        ).adjustments += cents;
+        getTotals(customerName, adjustment.payment_method ?? payment.payment_method).adjustments += cents;
       }
     }
   }
@@ -223,17 +219,17 @@ export function getFinanceAccountActivity(
   for (const expense of expenses) {
     if (expense.currency !== currency || expense.status === 'rejected' || expense.expense_date < startDate || expense.expense_date > endDate) continue;
     const amount = Number(expense.amount);
-    if (Number.isFinite(amount)) getTotals(expense.payment_account, expense.payment_method).expenses += Math.round(amount * 100);
+    if (Number.isFinite(amount)) getTotals(expense.vendor_name, expense.payment_method).expenses += Math.round(amount * 100);
   }
 
   return [...totals.values()]
     .map((total) => ({
-      account: total.account,
+      counterparty: total.counterparty,
       paymentMethod: total.paymentMethod,
       income: total.income / 100,
       adjustments: total.adjustments / 100,
       expenses: total.expenses / 100,
       net: (total.income + total.adjustments - total.expenses) / 100,
     }))
-    .sort((a, b) => a.account.localeCompare(b.account) || a.paymentMethod.localeCompare(b.paymentMethod));
+    .sort((a, b) => a.counterparty.localeCompare(b.counterparty) || a.paymentMethod.localeCompare(b.paymentMethod));
 }

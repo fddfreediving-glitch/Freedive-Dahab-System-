@@ -1,3 +1,5 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
 import React, { useEffect, useState } from 'react';
 import { Course, CourseSession, Student, User, UserRole, Booking } from '../types';
 import { Language, translations } from '../i18n';
@@ -262,7 +264,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               {sessionUpdateError}
             </p>
           )}
-          <div className="bg-white dark:bg-[#0c1427] border border-[#e4e8ec] dark:border-[#1e293b] rounded-2xl overflow-hidden shadow-xs">
+          <div className="erp-card bg-white dark:bg-[#0c1427] border border-[#e4e8ec] dark:border-[#1e293b] rounded-2xl overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
                 <thead className="bg-[#f8f9fa] dark:bg-[#071424] text-slate-500 dark:text-slate-400 font-bold border-b border-[#e4e8ec] dark:border-slate-800 uppercase tracking-wider text-[10px]">
@@ -359,7 +361,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                   <label key={booking.id} className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
                                     <span>{booking.first_name} {booking.last_name}</span>
                                     {canManageBookingOperations ? (
-                                      <select
+                                      <ErpSelect
                                         aria-label={`Buoy assignment for ${booking.first_name} ${booking.last_name}`}
                                         value={booking.assigned_buoy ?? ''}
                                         onChange={(event) => {
@@ -371,7 +373,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                         {Array.from({ length: Math.max(0, ses.buoy_count || 0) }, (_, index) => (
                                           <option key={index + 1} value={index + 1}>Buoy {index + 1}</option>
                                         ))}
-                                      </select>
+                                      </ErpSelect>
                                     ) : (
                                       <span>{booking.assigned_buoy ? `Buoy ${booking.assigned_buoy}` : 'Unassigned'}</span>
                                     )}
@@ -414,7 +416,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           {courses.map((crs) => (
             <div
               key={crs.id}
-              className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-cyan-400 transition-all flex flex-col justify-between space-y-4 shadow-sm dark:bg-[#0a182a] dark:border-cyan-900/50 dark:hover:border-cyan-500/50"
+              className="erp-card p-5 rounded-2xl bg-white border border-slate-200 hover:border-cyan-400 transition-all flex flex-col justify-between space-y-4 shadow-sm dark:bg-[#0a182a] dark:border-cyan-900/50 dark:hover:border-cyan-500/50"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -482,7 +484,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
               <div>
                 <label className="block text-slate-400 mb-1">Select Course *</label>
-                <select
+                <ErpSelect
                   required
                   value={newSession.course_id}
                   onChange={(e) => setNewSession({ ...newSession, course_id: e.target.value })}
@@ -493,12 +495,12 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                       {c.code} - {c.title} (€{c.price_eur})
                     </option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
 
               <div>
                 <label className="block text-slate-400 mb-1">Assigned Lead Instructor</label>
-                <select
+                <ErpSelect
                   value={newSession.instructor_id}
                   onChange={(e) => setNewSession({ ...newSession, instructor_id: e.target.value })}
                   className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus:outline-none focus:border-cyan-400"
@@ -509,13 +511,13 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                       {inst.full_name} ({inst.role})
                     </option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Start Date *</label>
-                  <input
+                  <ErpDateTimePicker
                     type="date"
                     required
                     value={newSession.start_date}
@@ -525,7 +527,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">End Date *</label>
-                  <input
+                  <ErpDateTimePicker
                     type="date"
                     required
                     value={newSession.end_date}
@@ -634,7 +636,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
 
               <div>
                 <label htmlFor="booking-student" className="block text-slate-400 mb-1">Select Student *</label>
-                <select
+                <ErpSelect
                   id="booking-student"
                   required
                   value={enrollData.student_id}
@@ -646,7 +648,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                       {s.first_name} {s.last_name} ({s.certification_agency} {s.certification_level}) - {s.medical_waiver_signed ? 'Waiver signed' : 'Waiver pending'}, clearance {s.medical_clearance_status || 'restricted'}
                     </option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -664,7 +666,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="booking-currency" className="block text-slate-400 mb-1">Currency</label>
-                  <select
+                  <ErpSelect
                     id="booking-currency"
                     value={enrollData.currency}
                     onChange={(e) => {
@@ -687,7 +689,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                     <option value="EGP">EGP (Egyptian Pound)</option>
                     <option value="USD">USD ($)</option>
                     <option value="GBP">GBP (£)</option>
-                  </select>
+                  </ErpSelect>
                   {!['EUR', 'EGP'].includes(enrollData.currency) && (
                     <p className="mt-1 text-[11px] text-slate-400">Enter the booking total manually; no preset price is available for this currency.</p>
                   )}
@@ -711,7 +713,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="booking-payment-date" className="block text-slate-400 mb-1">Payment Date *</label>
-                  <input
+                  <ErpDateTimePicker
                     id="booking-payment-date"
                     type="date"
                     required
@@ -723,7 +725,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               </div>
               <div>
                 <label htmlFor="booking-payment-method" className="block text-slate-400 mb-1">Payment Method *</label>
-                <select
+                <ErpSelect
                   id="booking-payment-method"
                   required
                   value={enrollData.payment_method}
@@ -734,7 +736,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   <option value="Credit Card">Credit Card</option>
                   <option value="Bank Transfer">Bank Transfer</option>
                   <option value="InstaPay Egypt">InstaPay Egypt</option>
-                </select>
+                </ErpSelect>
               </div>
               {selectedSessionForEnroll.prerequisites?.trim() && (
                 <label className="flex items-start gap-2 rounded-lg border border-amber-900/60 bg-amber-950/30 p-3 text-amber-100">
@@ -749,7 +751,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               )}
               <div>
                 <label htmlFor="booking-assigned-buoy" className="block text-slate-400 mb-1">Assigned Buoy *</label>
-                <select
+                <ErpSelect
                   id="booking-assigned-buoy"
                   required
                   value={enrollData.assigned_buoy}
@@ -760,7 +762,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   {Array.from({ length: Math.max(0, selectedSessionForEnroll.buoy_count || 0) }, (_, index) => (
                     <option key={index + 1} value={index + 1}>Buoy {index + 1}</option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
               <div>
                 <label className="block text-slate-400 mb-1">Notes / Gear Requirements</label>

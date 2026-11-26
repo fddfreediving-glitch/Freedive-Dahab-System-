@@ -194,10 +194,11 @@ test('invoice edits persist service details and totals without rewriting payment
     items: [{
       category: 'accommodation',
       description: 'Lighthouse Room',
-      quantity: 2,
+      quantity: 1,
       unit_price: 60,
       check_in_date: '2030-10-10',
       check_out_date: '2030-10-12',
+      service_start_date: '2030-10-09',
     }],
   });
   assert.equal(saved.status, 200);
@@ -209,7 +210,7 @@ test('invoice edits persist service details and totals without rewriting payment
     status: string;
     notes: string;
   };
-  const items = db.prepare('SELECT category, description, quantity, unit_price, total_price, check_in_date, check_out_date FROM invoice_items WHERE invoice_id = ?').all(invoiceId);
+  const items = db.prepare('SELECT category, description, quantity, unit_price, total_price, check_in_date, check_out_date, service_start_date FROM invoice_items WHERE invoice_id = ?').all(invoiceId);
   const paymentCount = (db.prepare('SELECT COUNT(*) AS count FROM payments WHERE invoice_id = ?').get(invoiceId) as { count: number }).count;
   assert.deepEqual(invoice, { total_amount: 132, paid_amount: 30, status: 'partially_paid', notes: 'Updated service details' });
   assert.deepEqual(items, [{
@@ -220,6 +221,7 @@ test('invoice edits persist service details and totals without rewriting payment
     total_price: 120,
     check_in_date: '2030-10-10',
     check_out_date: '2030-10-12',
+    service_start_date: '2030-10-09',
   }]);
   assert.equal(paymentCount, 1);
 });
@@ -239,15 +241,96 @@ test('direct invoices require accommodation dates and persist the stay', async (
     items: [{
       category: 'accommodation',
       description: 'Islands Room',
-      quantity: 2,
+      quantity: 1,
       unit_price: 30,
       check_in_date: '2030-11-03',
       check_out_date: '2030-11-05',
     }],
   });
   assert.equal(created.status, 201);
+  const invoice = db.prepare('SELECT total_amount FROM invoices WHERE id = ?').get(created.data.id);
+  assert.deepEqual(invoice, { total_amount: 60 });
+  const stayQuantity = db.prepare('SELECT quantity, total_price FROM invoice_items WHERE invoice_id = ?').get(created.data.id);
+  assert.deepEqual(stayQuantity, { quantity: 2, total_price: 60 });
   const stay = db.prepare('SELECT check_in_date, check_out_date FROM invoice_items WHERE invoice_id = ?').get(created.data.id);
   assert.deepEqual(stay, { check_in_date: '2030-11-03', check_out_date: '2030-11-05' });
+});
+
+test('customer workspace creates the customer and invoice atomically with course start date', async () => {
+  const payload = {
+    customer: {
+      first_name: 'Invoice', last_name: 'Workflow', email: 'invoice.workflow@example.test',
+      whatsapp: '+201000000000', whatsapp_status: 'available', transfer_status: 'arranged', course_start_date: '2027-02-12', arrival_date: '2027-02-11',
+      departure_date: '2027-02-19', needs_accommodation: true, needs_airport_transfer: false,
+      flight_number: 'FD100', airline_name: 'Local Air', flight_arrival_at: '2027-02-11T12:30',
+      transportation_requirements: '', hotel_name: 'Lighthouse', assigned_driver: 'Driver A', notes: 'Table intake',
+    },
+    invoice: { issue_date: '2026-11-19', due_date: '2026-11-26', currency: 'EUR', items: [
+      { category: 'course', description: 'SSI Freediver', quantity: 1, unit_price: 310, service_start_date: '2027-02-12' },
+      { category: 'activity', description: 'Night Freedive', quantity: 1, unit_price: 38 },
+      { category: 'accommodation', description: 'Lighthouse Room · double · low season', quantity: 1, unit_price: 35, check_in_date: '2027-02-11', check_out_date: '2027-02-19' },
+    ] },
+  };
+  const denied = await request('/customers/with-invoice', 'POST', payload, instructorToken);
+  assert.equal(denied.status, 403);
+  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM students WHERE email = ?').get(payload.customer.email) as { count: number }).count, 0);
+
+  const created = await request('/customers/with-invoice', 'POST', payload);
+  assert.equal(created.status, 201);
+  const customer = db.prepare('SELECT id, first_name, whatsapp, whatsapp_status, transfer_status, arrival_date FROM students WHERE email = ?').get(payload.customer.email) as any;
+  const invoice = db.prepare('SELECT id, student_id, total_amount, paid_amount, currency FROM invoices WHERE id = ?').get(created.data.invoiceId) as any;
+  const line = db.prepare('SELECT description, service_start_date FROM invoice_items WHERE invoice_id = ?').get(created.data.invoiceId);
+  assert.equal(customer.first_name, 'Invoice');
+  assert.equal(customer.whatsapp, '+201000000000');
+  assert.equal(customer.whatsapp_status, 'available');
+  assert.equal(customer.transfer_status, 'arranged');
+  assert.equal(invoice.student_id, customer.id);
+  assert.equal(invoice.total_amount, 628);
+  assert.equal(invoice.paid_amount, 0);
+  assert.equal(invoice.currency, 'EUR');
+  assert.deepEqual(line, { description: 'SSI Freediver', service_start_date: '2027-02-12' });
+  const stayLine = db.prepare('SELECT quantity, unit_price, total_price FROM invoice_items WHERE invoice_id = ? AND category = ?').get(created.data.invoiceId, 'accommodation');
+  assert.deepEqual(stayLine, { quantity: 8, unit_price: 35, total_price: 280 });
+  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM invoice_items WHERE invoice_id = ?').get(created.data.invoiceId) as { count: number }).count, 3);
+
+  const repeatVisit = await request('/customers/with-invoice', 'POST', {
+    ...payload,
+    customer: { ...payload.customer, whatsapp: '+201111111111', notes: 'Repeat visit' },
+    invoice: { ...payload.invoice, items: [
+      { category: 'activity', description: 'Repeat training session', quantity: 1, unit_price: 45 },
+    ] },
+  });
+  assert.equal(repeatVisit.status, 201);
+  assert.equal(repeatVisit.data.studentId, customer.id);
+  assert.notEqual(repeatVisit.data.invoiceId, created.data.invoiceId);
+  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM students WHERE email = ?').get(payload.customer.email) as { count: number }).count, 1);
+  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM invoices WHERE student_id = ?').get(customer.id) as { count: number }).count, 2);
+  const repeatInvoice = db.prepare('SELECT total_amount FROM invoices WHERE id = ?').get(repeatVisit.data.invoiceId);
+  assert.deepEqual(repeatInvoice, { total_amount: 45 });
+  const updatedContact = db.prepare('SELECT whatsapp, notes FROM students WHERE id = ?').get(customer.id);
+  assert.deepEqual(updatedContact, { whatsapp: '+201111111111', notes: 'Repeat visit' });
+});
+
+test('customer workspace attaches the invoice to a selected registered student and accepts free items', async () => {
+  const studentId = 'std_existing_contact_invoice';
+  const now = new Date().toISOString();
+  db.prepare(`INSERT INTO students (id, first_name, last_name, email, whatsapp, status, created_at, updated_at)
+    VALUES (?, 'Existing', 'Contact', 'existing.contact@example.test', '+201000000222', 'active', ?, ?)`)
+    .run(studentId, now, now);
+  const result = await request('/customers/with-invoice', 'POST', {
+    customer: { student_id: studentId, first_name: 'Existing', last_name: 'Contact', email: 'existing.contact@example.test', whatsapp: '+201000000222', whatsapp_status: 'available' },
+    invoice: { issue_date: '2026-11-24', due_date: '2026-11-24', currency: 'EUR', items: [
+      { category: 'shop', description: 'Complimentary T-shirt', quantity: 1, unit_price: 0, service_start_date: '2026-12-02' },
+    ] },
+  });
+
+  assert.equal(result.status, 201);
+  assert.equal(result.data.studentId, studentId);
+  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM students WHERE email = ?').get('existing.contact@example.test') as { count: number }).count, 1);
+  const invoice = db.prepare('SELECT student_id, total_amount FROM invoices WHERE id = ?').get(result.data.invoiceId) as any;
+  assert.deepEqual(invoice, { student_id: studentId, total_amount: 0 });
+  const line = db.prepare('SELECT unit_price, service_start_date FROM invoice_items WHERE invoice_id = ?').get(result.data.invoiceId);
+  assert.deepEqual(line, { unit_price: 0, service_start_date: '2026-12-02' });
 });
 
 test('invoice edits reject invalid services and totals below payments already received', async () => {
@@ -268,6 +351,41 @@ test('invoice edits reject invalid services and totals below payments already re
     items: [{ category: 'unlisted', description: 'Service', quantity: 1, unit_price: 50 }],
   });
   assert.equal(invalidCategory.status, 400);
+});
+
+test('paid invoices remain editable while recorded payment amounts and dates stay intact', async () => {
+  const student = db.prepare('SELECT id FROM students LIMIT 1').get() as { id: string };
+  const now = new Date().toISOString();
+  const invoiceId = 'inv_finance_paid_edit_test';
+  db.prepare(`
+    INSERT INTO invoices (
+      id, invoice_number, student_id, issue_date, due_date, currency, subtotal,
+      tax_rate, tax_amount, total_amount, paid_amount, status, notes, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, 'EUR', 25, 0, 0, 25, 25, 'paid', 'Original note', 'usr_fin_01', ?, ?)
+  `).run(invoiceId, 'INV-FINANCE-PAID-EDIT-TEST', student.id, now.slice(0, 10), now.slice(0, 10), now, now);
+  db.prepare(`
+    INSERT INTO invoice_items (id, invoice_id, category, description, quantity, unit_price, total_price)
+    VALUES ('item_finance_paid_edit_test', ?, 'course', 'Original course', 1, 25, 25)
+  `).run(invoiceId);
+  db.prepare(`
+    INSERT INTO payments (id, invoice_id, amount, currency, payment_method, payment_date, recorded_by, created_at)
+    VALUES ('pmt_finance_paid_edit_test', ?, 25, 'EUR', 'Cash EUR', '2026-11-21', 'usr_fin_01', ?)
+  `).run(invoiceId, now);
+
+  const saved = await request(`/finance/invoices/${invoiceId}`, 'PATCH', {
+    issue_date: now.slice(0, 10),
+    due_date: now.slice(0, 10),
+    tax_rate: 0,
+    notes: 'Updated after full payment',
+    items: [{ category: 'course', description: 'Updated course name', quantity: 1, unit_price: 25 }],
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.status, 'paid');
+  assert.equal(saved.data.paid_amount, 25);
+  const item = db.prepare('SELECT description, total_price FROM invoice_items WHERE invoice_id = ?').get(invoiceId);
+  assert.deepEqual(item, { description: 'Updated course name', total_price: 25 });
+  const payment = db.prepare('SELECT amount, payment_date FROM payments WHERE id = ?').get('pmt_finance_paid_edit_test');
+  assert.deepEqual(payment, { amount: 25, payment_date: '2026-11-21' });
 });
 
 test('invoice payments reject empty allocations, auto-allocate omitted allocations, and append refunds', async () => {

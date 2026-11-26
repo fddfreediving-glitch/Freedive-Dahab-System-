@@ -3,8 +3,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import { initializeDatabase } from './server/db.js';
+import { db, initializeDatabase } from './server/db.js';
 import { seedInitialData } from './server/seed.js';
+import { bootstrapProductionOwner } from './server/production-bootstrap.js';
 import { apiRouter } from './server/api.js';
 
 dotenv.config();
@@ -18,12 +19,13 @@ async function startServer() {
   const isProduction = process.env.NODE_ENV === 'production';
 
   if (isProduction && process.env.ALLOW_DEMO_LOGIN === 'true') {
-    console.warn('SECURITY WARNING: ALLOW_DEMO_LOGIN is enabled in production. Anyone can sign in as the owner.');
+    throw new Error('ALLOW_DEMO_LOGIN must be disabled in production.');
   }
 
-  // Initialize SQLite database and seed initial operational records
+  // Never insert local demo users or customer fixtures into a production database.
   initializeDatabase();
-  seedInitialData();
+  if (isProduction) bootstrapProductionOwner();
+  else seedInitialData();
 
   // Basic security and parsing middlewares
   app.use(express.json());
@@ -38,7 +40,13 @@ async function startServer() {
 
   // Health check endpoint
   app.get('/health', (_req, res) => {
-    res.json({ status: 'healthy', center: 'Freedive Dahab Operations & CRM ERP', time: new Date().toISOString() });
+    try {
+      db.prepare('SELECT 1').get();
+      res.json({ status: 'healthy', database: 'connected', center: 'Freedive Dahab Operations & CRM ERP', time: new Date().toISOString() });
+    } catch (error) {
+      console.error('Health check could not query the database:', error);
+      res.status(503).json({ status: 'unhealthy', database: 'unavailable', center: 'Freedive Dahab Operations & CRM ERP', time: new Date().toISOString() });
+    }
   });
 
   if (!isProduction) {

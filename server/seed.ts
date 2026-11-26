@@ -1265,6 +1265,7 @@ export function seedInitialData() {
       notify_deposit_reminders: 'true',
       notify_low_stock_alerts: 'true',
       notify_waiver_expiring: 'true',
+      notify_arrival_reminders: 'true',
       notify_daily_summary_email: 'false',
     };
     for (const [key, value] of Object.entries(centerDefaults)) {

@@ -1,3 +1,5 @@
+import { ErpSelect } from './ui/erp-select';
+import { PhoneNumberInput } from './ui/phone-number-input';
 import React, { useEffect, useState } from 'react';
 import { UserRole } from '../types';
 import { Language, translations } from '../i18n';
@@ -23,6 +25,7 @@ import { apiRequest } from '../api';
 interface SettingsViewProps {
   userRole: UserRole;
   lang: Language;
+  onArrivalReminderPreferenceChange?: (enabled: boolean) => void;
 }
 
 interface BookingSafetyRules {
@@ -43,6 +46,7 @@ interface CenterSettings {
   notify_deposit_reminders: string;
   notify_low_stock_alerts: string;
   notify_waiver_expiring: string;
+  notify_arrival_reminders: string;
   notify_daily_summary_email: string;
 }
 
@@ -147,6 +151,7 @@ const NOTIFICATION_TOGGLES: Array<{ key: keyof CenterSettings; label: string; de
   { key: 'notify_deposit_reminders', label: 'Booking deposit reminders', description: 'Remind staff when a confirmed booking still has no deposit recorded.' },
   { key: 'notify_low_stock_alerts', label: 'Low stock alerts', description: 'Flag equipment that falls below its low-stock threshold.' },
   { key: 'notify_waiver_expiring', label: 'Waiver expiring soon', description: 'Flag customers whose medical waiver approaches its validity limit.' },
+  { key: 'notify_arrival_reminders', label: 'Customer arrival reminders', description: 'Show an alert three days before a customer arrival, and keep it visible through arrival day.' },
   { key: 'notify_daily_summary_email', label: 'Daily summary email', description: 'Send the owner a daily digest of bookings, payments and activities.' },
 ];
 
@@ -177,6 +182,7 @@ function isBookingSafetyRules(value: unknown): value is BookingSafetyRules {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   userRole,
   lang,
+  onArrivalReminderPreferenceChange,
 }) => {
   const t = translations[lang];
   const isOwner = userRole === 'owner';
@@ -197,6 +203,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     notify_deposit_reminders: 'true',
     notify_low_stock_alerts: 'true',
     notify_waiver_expiring: 'true',
+    notify_arrival_reminders: 'true',
     notify_daily_summary_email: 'false',
   });
 
@@ -351,6 +358,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         method: 'PUT',
         body: JSON.stringify({ settings: { [key]: value } }),
       });
+      if (key === 'notify_arrival_reminders') onArrivalReminderPreferenceChange?.(value);
       showSaved('notifications');
     } catch (err: any) {
       setCenterSettings((current) => ({ ...current, [key]: previous }));
@@ -510,29 +518,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="center-phone" className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Phone</label>
-                  <input
+                  <PhoneNumberInput
                     id="center-phone"
-                    type="text"
+                    aria-label="Center phone number"
                     disabled={!isOwner}
                     value={centerSettings.phone}
-                    onChange={(e) => setCenterSettings({ ...centerSettings, phone: e.target.value })}
-                    className={inputClass}
+                    onChange={(phone) => setCenterSettings({ ...centerSettings, phone })}
+                    className="w-full"
                   />
                 </div>
                 <div>
                   <label htmlFor="center-whatsapp" className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">WhatsApp Business Number</label>
-                  <input
+                  <PhoneNumberInput
                     id="center-whatsapp"
-                    type="text"
+                    aria-label="Center WhatsApp number"
                     disabled={!isOwner}
                     value={centerSettings.whatsapp}
-                    onChange={(e) => setCenterSettings({ ...centerSettings, whatsapp: e.target.value })}
-                    className={inputClass}
+                    onChange={(phone) => setCenterSettings({ ...centerSettings, whatsapp: phone })}
+                    className="w-full"
                   />
                 </div>
                 <div>
                   <label htmlFor="center-currency" className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Default Currency</label>
-                  <select
+                  <ErpSelect
                     id="center-currency"
                     disabled={!isOwner}
                     value={centerSettings.currency_default}
@@ -542,11 +550,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {CURRENCY_OPTIONS.map((currency) => (
                       <option key={currency} value={currency}>{currency}</option>
                     ))}
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label htmlFor="center-timezone" className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Timezone</label>
-                  <select
+                  <ErpSelect
                     id="center-timezone"
                     disabled={!isOwner}
                     value={centerSettings.timezone}
@@ -556,7 +564,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {TIMEZONE_OPTIONS.map((timezone) => (
                       <option key={timezone} value={timezone}>{timezone}</option>
                     ))}
-                  </select>
+                  </ErpSelect>
                 </div>
               </div>
               {isOwner ? (

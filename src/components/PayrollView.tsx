@@ -1,3 +1,4 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
 import React, { useState } from 'react';
 import { PayrollPeriod, PayrollRecord, UserRole } from '../types';
 import { Language, translations } from '../i18n';
@@ -217,7 +218,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
 
       {/* Active Period Overview Banner */}
       {activePeriod && (
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0c1427] border border-[#e4e8ec] dark:border-[#1e293b] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+        <div className="erp-card p-5 rounded-2xl bg-white dark:bg-[#0c1427] border border-[#e4e8ec] dark:border-[#1e293b] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{activePeriod.period_name}</h3>
@@ -261,7 +262,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
       )}
 
       {/* Records Table */}
-      <div className="bg-white dark:bg-[#0c1427] border border-[#e4e8ec] dark:border-[#1e293b] rounded-2xl overflow-hidden shadow-xs">
+      <div className="erp-card bg-white dark:bg-[#0c1427] border border-[#e4e8ec] dark:border-[#1e293b] rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-[#f8f9fa] dark:bg-[#071424] text-slate-600 dark:text-slate-300 font-bold border-b border-[#e4e8ec] dark:border-[#1e293b] uppercase tracking-wider text-[11px]">
@@ -476,7 +477,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Start Date *</label>
-                  <input
+                  <ErpDateTimePicker
                     type="date"
                     required
                     value={newPeriod.start_date}
@@ -486,7 +487,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">End Date *</label>
-                  <input
+                  <ErpDateTimePicker
                     type="date"
                     required
                     value={newPeriod.end_date}

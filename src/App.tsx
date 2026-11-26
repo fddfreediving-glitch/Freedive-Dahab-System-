@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import {
   User,
   UserRole,
@@ -26,25 +26,28 @@ import {
   EquipmentCheckout,
   AuditLog,
   Inquiry,
+  StudentRegistrationInput,
 } from './types';
 import { Language, translations } from './i18n';
 import { apiRequest, setApiToken } from './api';
 import { ReferenceNavbar } from './components/ReferenceNavbar';
 import { ReferenceSidebar } from './components/ReferenceSidebar';
 import { NavTab } from './components/Navigation';
-import { DashboardView } from './components/DashboardView';
-import { StudentsCrmView } from './components/StudentsCrmView';
-import { CoursesView } from './components/CoursesView';
-import { GoogleCalendarView } from './components/GoogleCalendarView';
-import { DailyOpsView } from './components/DailyOpsView';
-import { StaffView } from './components/StaffView';
-import { FinanceView } from './components/FinanceView';
-import { PayrollView } from './components/PayrollView';
-import { EquipmentView } from './components/EquipmentView';
-import { AuditView } from './components/AuditView';
-import { SettingsView } from './components/SettingsView';
-import { NotificationsView } from './components/NotificationsView';
-import { PosView } from './components/PosView';
+const DashboardView = React.lazy(() => import('./components/DashboardView').then((module) => ({ default: module.DashboardView })));
+const StudentsCrmView = React.lazy(() => import('./components/StudentsCrmView').then((module) => ({ default: module.StudentsCrmView })));
+const ContactsView = React.lazy(() => import('./components/ContactsView').then((module) => ({ default: module.ContactsView })));
+const CoursesView = React.lazy(() => import('./components/CoursesView').then((module) => ({ default: module.CoursesView })));
+const GoogleCalendarView = React.lazy(() => import('./components/GoogleCalendarView').then((module) => ({ default: module.GoogleCalendarView })));
+const DailyOpsView = React.lazy(() => import('./components/DailyOpsView').then((module) => ({ default: module.DailyOpsView })));
+const StaffView = React.lazy(() => import('./components/StaffView').then((module) => ({ default: module.StaffView })));
+const FinanceView = React.lazy(() => import('./components/FinanceView').then((module) => ({ default: module.FinanceView })));
+const InvoiceReportsView = React.lazy(() => import('./components/InvoiceReportsView').then((module) => ({ default: module.InvoiceReportsView })));
+const PayrollView = React.lazy(() => import('./components/PayrollView').then((module) => ({ default: module.PayrollView })));
+const EquipmentView = React.lazy(() => import('./components/EquipmentView').then((module) => ({ default: module.EquipmentView })));
+const AuditView = React.lazy(() => import('./components/AuditView').then((module) => ({ default: module.AuditView })));
+const SettingsView = React.lazy(() => import('./components/SettingsView').then((module) => ({ default: module.SettingsView })));
+const NotificationsView = React.lazy(() => import('./components/NotificationsView').then((module) => ({ default: module.NotificationsView })));
+const PosView = React.lazy(() => import('./components/PosView').then((module) => ({ default: module.PosView })));
 import { BrandMark } from './components/BrandMark';
 import {
   Waves,
@@ -62,7 +65,10 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [lang, setLang] = useState<Language>('en');
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const savedTheme = localStorage.getItem('fd_theme');
+    return savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
+  });
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const demoLoginEnabled = import.meta.env.VITE_ALLOW_DEMO_LOGIN === 'true';
@@ -76,6 +82,7 @@ export default function App() {
   const [activities, setActivities] = useState<DailyActivity[]>([]);
   const [staff, setStaff] = useState<User[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [invoiceToOpen, setInvoiceToOpen] = useState<Invoice | null>(null);
   const [customerRequests, setCustomerRequests] = useState<CustomerRequest[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [payrollPeriods, setPayrollPeriods] = useState<PayrollPeriod[]>([]);
@@ -86,6 +93,7 @@ export default function App() {
   const [posCatalogItems, setPosCatalogItems] = useState<PosCatalogItem[]>([]);
   const [posCatalogError, setPosCatalogError] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [arrivalRemindersEnabled, setArrivalRemindersEnabled] = useState(true);
 
   // Prefilled owner credentials are a local training convenience only; the
   // production sign-in form must start empty.
@@ -100,6 +108,19 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    apiRequest<{ settings?: Record<string, string> }>('/api/settings/center')
+      .then((response) => {
+        if (active && response.settings?.notify_arrival_reminders !== undefined) {
+          setArrivalRemindersEnabled(response.settings.notify_arrival_reminders === 'true');
+        }
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [currentUser?.id]);
+
   // Sync dark class on document root
   useEffect(() => {
     if (theme === 'dark') {
@@ -107,6 +128,7 @@ export default function App() {
     } else {
       document.documentElement.classList.remove('dark');
     }
+    localStorage.setItem('fd_theme', theme);
   }, [theme]);
 
   // Load all operational data
@@ -438,8 +460,16 @@ export default function App() {
 
   const instructorsList = staff.filter((s) => ['instructor', 'operations_manager', 'owner'].includes(s.role));
   const isDark = theme === 'dark';
-  const notificationToday = new Date().toISOString().slice(0, 10);
-  const notificationHorizon = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const cairoTodayParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const cairoToday = Object.fromEntries(cairoTodayParts.map(({ type, value }) => [type, value]));
+  const notificationToday = `${cairoToday.year}-${cairoToday.month}-${cairoToday.day}`;
+  const addDays = (date: string, days: number) => {
+    const value = new Date(`${date}T12:00:00`);
+    value.setDate(value.getDate() + days);
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+  };
+  const notificationHorizon = addDays(notificationToday, 7);
+  const arrivalReminderHorizon = addDays(notificationToday, 3);
   const operationalNotificationCount =
     inquiries.filter((inquiry) => inquiry.status === 'new').length +
     equipment.filter((item) => item.quantity_available <= item.low_stock_threshold).length +
@@ -453,7 +483,8 @@ export default function App() {
       activity.status !== 'cancelled_weather' &&
       activity.activity_date >= notificationToday &&
       activity.activity_date <= notificationHorizon,
-    ).length;
+    ).length +
+    (arrivalRemindersEnabled ? students.filter((student) => student.arrival_date && student.arrival_date >= notificationToday && student.arrival_date <= arrivalReminderHorizon).length : 0);
 
   return (
     <div className={`min-h-screen flex flex-col font-sans selection:bg-[#4C8BF5] selection:text-white ${
@@ -500,6 +531,7 @@ export default function App() {
 
         {/* Content Area */}
         <main className="flex-1 px-4 sm:px-8 py-4 space-y-6 max-w-7xl w-full mx-auto">
+          <Suspense fallback={<div role="status" className="min-h-48 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" aria-label="Loading ERP page" />}>
             {activeTab === 'dashboard' && (
               <DashboardView
                 currentUser={currentUser}
@@ -520,11 +552,40 @@ export default function App() {
               <StudentsCrmView
                 students={students}
                 inquiries={inquiries}
+                invoices={invoices}
+                catalogItems={posCatalogItems}
+                onCreateCustomerInvoice={async (payload) => {
+                  await apiRequest('/api/customers/with-invoice', { method: 'POST', body: JSON.stringify(payload) });
+                  await loadAllData();
+                }}
+                onRegisterStudent={async (student: StudentRegistrationInput) => {
+                  await apiRequest('/api/students', { method: 'POST', body: JSON.stringify(student) });
+                  await loadAllData();
+                  handleTabChange('contacts');
+                }}
+                onRecordDeposit={async (invoice, amount, paymentDate) => {
+                  const cashAccount = `Cash ${invoice.currency}`;
+                  await apiRequest(`/api/finance/invoices/${invoice.id}/payments`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      amount,
+                      currency: invoice.currency,
+                      customer_id: invoice.student_id,
+                      payment_method: cashAccount,
+                      payment_account: cashAccount,
+                      payment_date: paymentDate,
+                      reference_number: '',
+                      notes: 'Customer deposit recorded from Customers',
+                    }),
+                  });
+                  await loadAllData();
+                }}
+                onOpenInvoice={(invoice) => {
+                  setInvoiceToOpen(invoice);
+                  handleTabChange('finance');
+                }}
                 userRole={currentUser.role}
                 onRefresh={loadAllData}
-                onRegisterStudent={async (data) => {
-                  await apiRequest('/api/students', { method: 'POST', body: JSON.stringify(data) });
-                }}
                 onUpdateWaiver={async (id, signed, notes) => {
                   await apiRequest(`/api/students/${id}/waiver`, {
                     method: 'POST',
@@ -543,6 +604,12 @@ export default function App() {
                     body: JSON.stringify(details),
                   });
                 }}
+                onUpdateValidation={async (id, values) => {
+                  await apiRequest(`/api/students/${id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(values),
+                  });
+                }}
                 onCreateInquiry={async (data) => {
                   await apiRequest('/api/inquiries', { method: 'POST', body: JSON.stringify(data) });
                 }}
@@ -554,6 +621,17 @@ export default function App() {
                   await loadAllData();
                 }}
                 lang={lang}
+              />
+            )}
+
+            {activeTab === 'contacts' && (
+              <ContactsView
+                students={students}
+                userRole={currentUser.role}
+                onRegister={async (student: StudentRegistrationInput) => {
+                  await apiRequest('/api/students', { method: 'POST', body: JSON.stringify(student) });
+                  await loadAllData();
+                }}
               />
             )}
 
@@ -592,6 +670,8 @@ export default function App() {
                 activities={activities}
                 equipment={equipment}
                 inquiries={inquiries}
+                students={students}
+                arrivalRemindersEnabled={arrivalRemindersEnabled}
                 onNavigate={handleTabChange}
               />
             )}
@@ -660,11 +740,12 @@ export default function App() {
               />
             )}
 
-            {(activeTab === 'finance' || activeTab === 'reports') && (
+            {activeTab === 'finance' && (
               <FinanceView
-                key={activeTab}
-                initialTab={activeTab === 'reports' ? 'history' : undefined}
+                key="finance"
                 invoices={invoices}
+                invoiceToOpen={invoiceToOpen}
+                onInvoiceOpenHandled={() => setInvoiceToOpen(null)}
                 customerRequests={customerRequests}
                 expenses={expenses}
                 students={students}
@@ -698,6 +779,20 @@ export default function App() {
                   await apiRequest('/api/finance/expenses', { method: 'POST', body: JSON.stringify(data) });
                 }}
                 lang={lang}
+              />
+            )}
+
+            {activeTab === 'reports' && (
+              <InvoiceReportsView
+                invoices={invoices}
+                userRole={currentUser.role}
+                onRefresh={loadAllData}
+                onUpdateInvoice={async (invoiceId: string, changes: InvoiceUpdateInput) => {
+                  await apiRequest(`/api/finance/invoices/${invoiceId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(changes),
+                  });
+                }}
               />
             )}
 
@@ -759,8 +854,10 @@ export default function App() {
               <SettingsView
                 userRole={currentUser.role}
                 lang={lang}
+                onArrivalReminderPreferenceChange={setArrivalRemindersEnabled}
               />
             )}
+          </Suspense>
           </main>
 
           {/* Footer matching Reference Design */}

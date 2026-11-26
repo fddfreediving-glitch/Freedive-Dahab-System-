@@ -1,3 +1,5 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
 import React, { useMemo, useState } from 'react';
 import { Anchor, BedDouble, Check, ChevronDown, CircleDollarSign, GraduationCap, Package, Plus, Receipt, ShoppingBag, Trash2 } from 'lucide-react';
 import {
@@ -316,7 +318,7 @@ export const PosView: React.FC<PosViewProps> = ({
           <label htmlFor="pos-currency" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
             Bill currency
           </label>
-          <select
+          <ErpSelect
             id="pos-currency"
             value={currency}
             disabled={cart.length > 0}
@@ -327,7 +329,7 @@ export const PosView: React.FC<PosViewProps> = ({
             <option value="EGP">EGP — Egyptian Pound</option>
             <option value="USD">USD — US Dollar</option>
             <option value="GBP">GBP — British Pound</option>
-          </select>
+          </ErpSelect>
         </div>
       </header>
 
@@ -434,7 +436,7 @@ export const PosView: React.FC<PosViewProps> = ({
           )}
         </section>
 
-        <form onSubmit={handleSubmit} className="min-w-0 space-y-5 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-5">
+        <form onSubmit={handleSubmit} className="erp-card min-w-0 space-y-5 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-5">
           <section aria-labelledby="pos-cart-title">
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 id="pos-cart-title" className="text-lg font-bold text-[#28334E] dark:text-white">Current bill</h2>
@@ -510,7 +512,7 @@ export const PosView: React.FC<PosViewProps> = ({
                         <div className="grid grid-cols-2 gap-3">
                           <div>
                             <label htmlFor={`pos-check-in-${item.id}`} className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Check-in *</label>
-                            <input
+                            <ErpDateTimePicker
                               id={`pos-check-in-${item.id}`}
                               type="date"
                               required
@@ -528,7 +530,7 @@ export const PosView: React.FC<PosViewProps> = ({
                           </div>
                           <div>
                             <label htmlFor={`pos-check-out-${item.id}`} className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Check-out *</label>
-                            <input
+                            <ErpDateTimePicker
                               id={`pos-check-out-${item.id}`}
                               type="date"
                               required
@@ -567,7 +569,7 @@ export const PosView: React.FC<PosViewProps> = ({
                         <label htmlFor={`pos-beneficiary-${item.id}`} className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                           Beneficiary *
                         </label>
-                        <select
+                        <ErpSelect
                           id={`pos-beneficiary-${item.id}`}
                           required
                           value={item.beneficiary_student_id}
@@ -577,7 +579,7 @@ export const PosView: React.FC<PosViewProps> = ({
                           {students.map((student) => (
                             <option key={student.id} value={student.id}>{student.first_name} {student.last_name}</option>
                           ))}
-                        </select>
+                        </ErpSelect>
                       </div>
                     </li>
                   );
@@ -593,7 +595,7 @@ export const PosView: React.FC<PosViewProps> = ({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label htmlFor="pos-customer" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Customer *</label>
-              <select
+              <ErpSelect
                 id="pos-customer"
                 required
                 value={studentId}
@@ -607,17 +609,17 @@ export const PosView: React.FC<PosViewProps> = ({
                     {student.first_name} {student.last_name} · {student.email}
                   </option>
                 ))}
-              </select>
+              </ErpSelect>
               {!students.length && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Add a customer in Contacts before starting a sale.</p>}
             </div>
             <div>
               <label htmlFor="pos-due-date" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Bill due date *</label>
-              <input id="pos-due-date" type="date" required value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+              <ErpDateTimePicker id="pos-due-date" type="date" required value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
             </div>
             {hasGearRental && (
               <div>
                 <label htmlFor="pos-rental-return" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Rental return date *</label>
-                <input id="pos-rental-return" type="date" required min={localDate(new Date())} value={rentalReturnDate} onChange={(event) => setRentalReturnDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+                <ErpDateTimePicker id="pos-rental-return" type="date" required min={localDate(new Date())} value={rentalReturnDate} onChange={(event) => setRentalReturnDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
               </div>
             )}
           </div>
@@ -639,14 +641,14 @@ export const PosView: React.FC<PosViewProps> = ({
               </div>
               <div>
                 <label htmlFor="pos-method" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Payment method *</label>
-                <select id="pos-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                <ErpSelect id="pos-method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white">
                   <option value={`Cash ${currency}`}>Cash ({currency})</option>
                   {paymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
-                </select>
+                </ErpSelect>
               </div>
               <div>
                 <label htmlFor="pos-payment-date" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Payment date *</label>
-                <input id="pos-payment-date" type="date" required value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+                <ErpDateTimePicker id="pos-payment-date" type="date" required value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
               </div>
               <div>
                 <label htmlFor="pos-payment-reference" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">Payment reference</label>

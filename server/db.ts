@@ -86,11 +86,20 @@ export function initializeDatabase() {
       email TEXT UNIQUE NOT NULL,
       phone TEXT,
       whatsapp TEXT,
+      whatsapp_status TEXT,
+      transfer_status TEXT,
       arrival_date TEXT,
       departure_date TEXT, -- Check-out date of the customer's stay
       needs_accommodation INTEGER NOT NULL DEFAULT 0,
       needs_airport_transfer INTEGER NOT NULL DEFAULT 0,
+      flight_number TEXT,
+      airline_name TEXT,
+      flight_arrival_at TEXT,
+      transportation_requirements TEXT,
+      hotel_name TEXT,
+      assigned_driver TEXT,
       nationality TEXT,
+      age INTEGER,
       date_of_birth TEXT,
       certification_agency TEXT, -- 'SSI', 'Freedive Dahab Specialty', or a prior agency the diver trained with
       certification_level TEXT,
@@ -583,14 +592,26 @@ export function initializeDatabase() {
   if (!invoiceItemColumns.some((column) => column.name === 'check_out_date')) {
     db.exec('ALTER TABLE invoice_items ADD COLUMN check_out_date TEXT');
   }
+  if (!invoiceItemColumns.some((column) => column.name === 'service_start_date')) {
+    db.exec('ALTER TABLE invoice_items ADD COLUMN service_start_date TEXT');
+  }
   db.exec('CREATE INDEX IF NOT EXISTS idx_invoice_items_stay_dates ON invoice_items(category, check_in_date, check_out_date)');
 
   const studentColumns = db.pragma('table_info(students)') as Array<{ name: string }>;
+  if (!studentColumns.some((column) => column.name === 'age')) {
+    db.exec('ALTER TABLE students ADD COLUMN age INTEGER');
+  }
   if (!studentColumns.some((column) => column.name === 'medical_clearance_status')) {
     db.exec("ALTER TABLE students ADD COLUMN medical_clearance_status TEXT NOT NULL DEFAULT 'unknown'");
   }
   if (!studentColumns.some((column) => column.name === 'whatsapp')) {
     db.exec('ALTER TABLE students ADD COLUMN whatsapp TEXT');
+  }
+  if (!studentColumns.some((column) => column.name === 'whatsapp_status')) {
+    db.exec('ALTER TABLE students ADD COLUMN whatsapp_status TEXT');
+  }
+  if (!studentColumns.some((column) => column.name === 'transfer_status')) {
+    db.exec('ALTER TABLE students ADD COLUMN transfer_status TEXT');
   }
   if (!studentColumns.some((column) => column.name === 'arrival_date')) {
     db.exec('ALTER TABLE students ADD COLUMN arrival_date TEXT');
@@ -603,6 +624,25 @@ export function initializeDatabase() {
   }
   if (!studentColumns.some((column) => column.name === 'needs_airport_transfer')) {
     db.exec('ALTER TABLE students ADD COLUMN needs_airport_transfer INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!studentColumns.some((column) => column.name === 'flight_number')) {
+    db.exec('ALTER TABLE students ADD COLUMN flight_number TEXT');
+  }
+  if (!studentColumns.some((column) => column.name === 'airline_name')) {
+    db.exec('ALTER TABLE students ADD COLUMN airline_name TEXT');
+  }
+  if (!studentColumns.some((column) => column.name === 'flight_arrival_at')) {
+    db.exec('ALTER TABLE students ADD COLUMN flight_arrival_at TEXT');
+  }
+  if (!studentColumns.some((column) => column.name === 'transportation_requirements')) {
+    db.exec('ALTER TABLE students ADD COLUMN transportation_requirements TEXT');
+    db.exec("UPDATE students SET transportation_requirements = 'Airport pickup' WHERE needs_airport_transfer = 1");
+  }
+  if (!studentColumns.some((column) => column.name === 'hotel_name')) {
+    db.exec('ALTER TABLE students ADD COLUMN hotel_name TEXT');
+  }
+  if (!studentColumns.some((column) => column.name === 'assigned_driver')) {
+    db.exec('ALTER TABLE students ADD COLUMN assigned_driver TEXT');
   }
 
   const courseSessionColumns = db.pragma('table_info(course_sessions)') as Array<{ name: string }>;

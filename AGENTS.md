@@ -54,7 +54,7 @@ There is no bun/pnpm on this machine. Do not delete `package-lock.json`.
 
 ## UI rules
 
-- Light theme is the default; every screen must also work in dark mode.
+- Dark theme is the default; every screen must also work in light mode.
 - No sample/template rows, fake counts or decorative pagination. Every number and
   every page control must come from the database.
 - Tables need a real empty state, real sorting/paging, and readable contrast in
@@ -63,16 +63,17 @@ There is no bun/pnpm on this machine. Do not delete `package-lock.json`.
 
 ## Known debt (do not pretend it is done)
 
-1. Demo students, bookings and invoices are seeded on first run so screens are not
-   empty. They must be replaced by real records before go-live, and seeding must
-   never run on a production database that already has users.
+1. Development seeds demo students, bookings and invoices on an empty database.
+   Production creates only its first owner from deployment secrets and never
+   seeds demo records.
 2. Two ledgers coexist: legacy `bookings`/`invoices` and the newer
    `customer_requests`/POS flow. Finance shows both.
 3. Planner is an unconfigured Google Calendar iframe, not an ERP calendar; it does
    not render sessions or accommodation stays.
-4. `npm run build` only builds the client. Production start is unverified.
-5. Default seeded passwords are for local demo only; production needs a first-run
-   admin setup and forced password change.
+4. `npm run build` builds the client; `npm start` also serves the production app.
+5. Default seeded passwords are for local demo only. Production owner setup uses
+   `INITIAL_OWNER_*` deployment secrets; remove the password secret after the
+   first successful sign-in.
 6. `@google/genai` is an unused dependency inherited from AI Studio.
 
 ## Definition of done

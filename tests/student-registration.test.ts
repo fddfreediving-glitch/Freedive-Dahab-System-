@@ -21,6 +21,7 @@ let server: ReturnType<ReturnType<typeof express>['listen']>;
 let baseUrl = '';
 const ownerToken = 'student-registration-owner-token';
 const frontDeskToken = 'student-registration-front-desk-token';
+const instructorToken = 'student-registration-instructor-token';
 
 before(async () => {
   initializeDatabase();
@@ -29,6 +30,7 @@ before(async () => {
   const createdAt = new Date().toISOString();
   insertSession.run(ownerToken, 'usr_owner_01', Date.now() + 60_000, createdAt);
   insertSession.run(frontDeskToken, 'usr_crm_01', Date.now() + 60_000, createdAt);
+  insertSession.run(instructorToken, 'usr_inst_01', Date.now() + 60_000, createdAt);
 
   const app = express();
   app.use(express.json());
@@ -55,7 +57,7 @@ after(async () => {
 
 async function request(
   endpoint: string,
-  method: 'GET' | 'POST' = 'GET',
+  method: 'GET' | 'POST' | 'PATCH' = 'GET',
   body?: unknown,
   requestToken = ownerToken,
 ): Promise<{ status: number; data: any }> {
@@ -81,7 +83,14 @@ test('student registration preserves lead status and the full contact and freedi
     departure_date: '2026-12-08',
     needs_accommodation: 1,
     needs_airport_transfer: 1,
+    flight_number: 'MS020',
+    airline_name: 'EgyptAir',
+    flight_arrival_at: '2026-12-01T14:30',
+    transportation_requirements: 'Airport pickup for two guests with freediving bags',
+    hotel_name: 'Dahab Bay Hotel',
+    assigned_driver: 'Ahmed Hassan',
     nationality: 'Egyptian',
+    age: 31,
     date_of_birth: '1995-06-12',
     certification_agency: 'SSI',
     certification_level: 'Wave 2',
@@ -104,6 +113,7 @@ test('student registration preserves lead status and the full contact and freedi
   const saved = db.prepare('SELECT * FROM students WHERE id = ?').get(created.data.id) as Record<string, unknown>;
   assert.equal(saved.status, 'lead');
   assert.equal(saved.nationality, payload.nationality);
+  assert.equal(saved.age, payload.age);
   assert.equal(saved.date_of_birth, payload.date_of_birth);
   assert.equal(saved.certification_level, payload.certification_level);
   assert.equal(saved.total_depth_pb, payload.total_depth_pb);
@@ -118,6 +128,12 @@ test('student registration preserves lead status and the full contact and freedi
   assert.equal(saved.departure_date, payload.departure_date);
   assert.equal(saved.needs_accommodation, 1);
   assert.equal(saved.needs_airport_transfer, 1);
+  assert.equal(saved.flight_number, payload.flight_number);
+  assert.equal(saved.airline_name, payload.airline_name);
+  assert.equal(saved.flight_arrival_at, payload.flight_arrival_at);
+  assert.equal(saved.transportation_requirements, payload.transportation_requirements);
+  assert.equal(saved.hotel_name, payload.hotel_name);
+  assert.equal(saved.assigned_driver, payload.assigned_driver);
 });
 
 test('trip and stay details can be updated and reject a check-out before arrival', async () => {
@@ -149,6 +165,13 @@ test('trip and stay details can be updated and reject a check-out before arrival
       departure_date: '2027-01-14',
       needs_accommodation: 0,
       needs_airport_transfer: 1,
+      flight_number: 'TK694',
+      airline_name: 'Turkish Airlines',
+      flight_arrival_at: '2027-01-12T02:15',
+      transportation_requirements: 'Pickup from Sharm airport, two large bags',
+      hotel_name: 'Dahab Plaza',
+      assigned_driver: 'Mahmoud Ali',
+      notes: 'Guest prefers WhatsApp messages after 10:00',
     }),
   });
   assert.equal(patched.status, 200);
@@ -159,6 +182,13 @@ test('trip and stay details can be updated and reject a check-out before arrival
   assert.equal(saved.departure_date, '2027-01-14');
   assert.equal(saved.needs_accommodation, 0);
   assert.equal(saved.needs_airport_transfer, 1);
+  assert.equal(saved.flight_number, 'TK694');
+  assert.equal(saved.airline_name, 'Turkish Airlines');
+  assert.equal(saved.flight_arrival_at, '2027-01-12T02:15');
+  assert.equal(saved.transportation_requirements, 'Pickup from Sharm airport, two large bags');
+  assert.equal(saved.hotel_name, 'Dahab Plaza');
+  assert.equal(saved.assigned_driver, 'Mahmoud Ali');
+  assert.equal(saved.notes, 'Guest prefers WhatsApp messages after 10:00');
 
   const reversed = await fetch(`${baseUrl}/students/${created.data.id}`, {
     method: 'PATCH',
@@ -166,6 +196,70 @@ test('trip and stay details can be updated and reject a check-out before arrival
     body: JSON.stringify({ departure_date: '2027-01-01' }),
   });
   assert.equal(reversed.status, 400);
+
+  const invalidFlightArrival = await fetch(`${baseUrl}/students/${created.data.id}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ flight_arrival_at: '2027-13-40T29:99' }),
+  });
+  assert.equal(invalidFlightArrival.status, 400);
+
+  const oversizedTransport = await fetch(`${baseUrl}/students/${created.data.id}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transportation_requirements: 'x'.repeat(1001) }),
+  });
+  assert.equal(oversizedTransport.status, 400);
+
+  const cleared = await fetch(`${baseUrl}/students/${created.data.id}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      flight_number: null,
+      airline_name: null,
+      flight_arrival_at: null,
+      transportation_requirements: null,
+      hotel_name: null,
+      assigned_driver: null,
+      notes: null,
+    }),
+  });
+  assert.equal(cleared.status, 200);
+  const clearedStudent = db.prepare('SELECT * FROM students WHERE id = ?').get(created.data.id) as Record<string, unknown>;
+  assert.equal(clearedStudent.flight_number, null);
+  assert.equal(clearedStudent.transportation_requirements, null);
+  assert.equal(clearedStudent.notes, null);
+});
+
+test('instructors cannot edit customer contact and travel details', async () => {
+  const student = (await request('/students')).data.find((record: any) => record.email === 'maya.lindemann@gmail.com');
+  assert.ok(student);
+  const result = await request(`/students/${student.id}`, 'PATCH', { whatsapp: '+201234567890' }, instructorToken);
+  assert.equal(result.status, 403);
+  assert.match(result.data.error, /customer operations roles/);
+});
+
+test('customer WhatsApp and transfer validation choices are saved and checked', async () => {
+  const created = await request('/students', 'POST', {
+    first_name: 'Status', last_name: 'Guest', email: 'status.guest@example.test',
+  });
+  assert.equal(created.status, 201);
+
+  const valid = await fetch(`${baseUrl}/students/${created.data.id}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ whatsapp_status: 'contacted', transfer_status: 'confirm_later' }),
+  });
+  assert.equal(valid.status, 200);
+  const saved = db.prepare('SELECT whatsapp_status, transfer_status FROM students WHERE id = ?').get(created.data.id);
+  assert.deepEqual(saved, { whatsapp_status: 'contacted', transfer_status: 'confirm_later' });
+
+  const invalid = await fetch(`${baseUrl}/students/${created.data.id}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${ownerToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transfer_status: 'maybe' }),
+  });
+  assert.equal(invalid.status, 400);
 });
 
 test('customer list carries booked activities and the euro total paid', async () => {

@@ -21,6 +21,7 @@ export type NavTab =
   | 'dashboard'
   | 'reports'
   | 'students_crm'
+  | 'contacts'
   | 'courses'
   | 'calendar'
   | 'daily_ops'
@@ -79,6 +80,7 @@ export const Navigation: React.FC<NavigationProps> = ({
       lockReason: 'Owner, Finance & Front Desk only',
     },
     { id: 'students_crm', label: t.navStudentsCRM, icon: Users },
+    { id: 'contacts', label: 'Contacts', icon: Users },
     { id: 'courses', label: t.navCourses, icon: GraduationCap },
     { id: 'daily_ops', label: t.navDailyOps, icon: Anchor },
     { id: 'staff', label: t.navStaff, icon: UserCheck },

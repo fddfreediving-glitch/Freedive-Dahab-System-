@@ -1,3 +1,5 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CustomerRequest,
@@ -156,6 +158,8 @@ const requestCatalog: Record<RequestCategory, RequestCatalogItem[]> = {
 interface FinanceViewProps {
   initialTab?: 'requests' | 'income' | 'expenses' | 'invoices' | 'history' | 'movements';
   invoices: Invoice[];
+  invoiceToOpen?: Invoice | null;
+  onInvoiceOpenHandled?: () => void;
   customerRequests: CustomerRequest[];
   expenses: Expense[];
   students: Student[];
@@ -173,6 +177,8 @@ interface FinanceViewProps {
 export const FinanceView: React.FC<FinanceViewProps> = ({
   initialTab,
   invoices,
+  invoiceToOpen,
+  onInvoiceOpenHandled,
   customerRequests,
   expenses,
   students,
@@ -210,14 +216,6 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     updated_at: null,
     updated_by_name: null,
   });
-  const [fxRateDraft, setFxRateDraft] = useState<Record<PaymentCurrency, string>>({
-    EUR: '1',
-    EGP: '',
-    USD: '',
-    GBP: '',
-  });
-  const [fxSaving, setFxSaving] = useState(false);
-  const [fxError, setFxError] = useState<string | null>(null);
   const [openingBalanceDraft, setOpeningBalanceDraft] = useState<Array<{ account: string; currency: string; amount: number }>>([]);
   const [historyFilters, setHistoryFilters] = useState({
     from_date: '',
@@ -264,7 +262,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [selectedInvoiceForPayment, setSelectedInvoiceForPayment] = useState<Invoice | null>(null);
   const [paymentRequestId, setPaymentRequestId] = useState<string | null>(null);
-  const [selectedBill, setSelectedBill] = useState<{ invoice: Invoice; requestId?: string } | null>(null);
+  const [selectedBill, setSelectedBill] = useState<{ invoice: Invoice; requestId?: string; sidePanel?: boolean } | null>(null);
   const requestDialogRef = useRef<HTMLDivElement>(null);
   const requestButtonRef = useRef<HTMLButtonElement>(null);
   const paymentDialogRef = useRef<HTMLDivElement>(null);
@@ -357,12 +355,6 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       setAccountMovements(movements);
       setAccountBalances(balances);
       setFxRates(rates);
-      setFxRateDraft({
-        EUR: '1',
-        EGP: rates.rates_to_eur.EGP === null ? '' : String(rates.rates_to_eur.EGP),
-        USD: rates.rates_to_eur.USD === null ? '' : String(rates.rates_to_eur.USD),
-        GBP: rates.rates_to_eur.GBP === null ? '' : String(rates.rates_to_eur.GBP),
-      });
       setOpeningBalanceDraft(balances.map(({ account, currency, opening_balance }) => ({
         account, currency, amount: opening_balance,
       })));
@@ -789,41 +781,6 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     }
   };
 
-  const handleSaveFxRates = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const rates_to_eur = {
-      EUR: 1,
-      EGP: fxRateDraft.EGP.trim() ? Number(fxRateDraft.EGP) : null,
-      USD: fxRateDraft.USD.trim() ? Number(fxRateDraft.USD) : null,
-      GBP: fxRateDraft.GBP.trim() ? Number(fxRateDraft.GBP) : null,
-    };
-    if (Object.entries(rates_to_eur).some(([currency, rate]) =>
-      currency !== 'EUR' && rate !== null && (!Number.isFinite(rate) || rate <= 0 || rate > 1000),
-    )) {
-      setFxError('Each EUR conversion rate must be a positive number or left blank.');
-      return;
-    }
-    setFxError(null);
-    setFxSaving(true);
-    try {
-      const saved = await apiRequest<FinanceFxRates>('/api/finance/fx-rates', {
-        method: 'PUT',
-        body: JSON.stringify({ rates_to_eur }),
-      });
-      setFxRates(saved);
-      setFxRateDraft({
-        EUR: '1',
-        EGP: saved.rates_to_eur.EGP === null ? '' : String(saved.rates_to_eur.EGP),
-        USD: saved.rates_to_eur.USD === null ? '' : String(saved.rates_to_eur.USD),
-        GBP: saved.rates_to_eur.GBP === null ? '' : String(saved.rates_to_eur.GBP),
-      });
-    } catch (error) {
-      setFxError(error instanceof Error ? error.message : 'EUR conversion rates could not be saved');
-    } finally {
-      setFxSaving(false);
-    }
-  };
-
   const handleSaveOpeningBalances = async () => {
     setFormError(null);
     setSubmitting(true);
@@ -1044,9 +1001,18 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     setSelectedBill({ invoice, requestId });
   };
 
+  useEffect(() => {
+    if (!invoiceToOpen) return;
+    setSelectedBill({
+      invoice: invoiceToOpen,
+      requestId: customerRequests.find((request) => request.id === invoiceToOpen.id)?.request_id,
+      sidePanel: true,
+    });
+    onInvoiceOpenHandled?.();
+  }, [invoiceToOpen]);
+
   const handleBillSave = async (invoiceId: string, changes: InvoiceUpdateInput) => {
     await onUpdateInvoice(invoiceId, changes);
-    setSelectedBill(null);
     await onRefresh();
   };
 
@@ -1177,39 +1143,45 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       </div>
 
       {/* Financial Summary Cards */}
-      {canAccessFinance && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)]">
-          <span className="text-[10px] font-bold uppercase text-slate-400">Total Invoiced (EUR)</span>
-          <div className="text-2xl font-extrabold text-[#28334E] dark:text-white mt-1 font-mono">
-            €{totalInvoicedEur.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{invoices.length} invoices generated</div>
-        </div>
+      {canAccessFinance && (
+        <section
+          aria-label="Finance summary"
+          className="grid grid-cols-1 gap-4 [font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe_UI,sans-serif] sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <article className="erp-card erp-card--pinot rounded-2xl border border-blue-100 bg-white p-5 shadow-[0_2px_12px_rgba(40,51,78,0.04)] dark:border-blue-900/50 dark:bg-[#1E293B]">
+            <h2 className="erp-card-heading text-[11px] font-bold uppercase tracking-wide">Total Invoiced (EUR)</h2>
+            <p className="erp-card-value mt-2 break-words text-3xl font-extrabold leading-none tabular-nums">
+              €{totalInvoicedEur.toLocaleString()}
+            </p>
+            <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">{invoices.length} invoices generated</p>
+          </article>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#1E293B] border border-emerald-100 dark:border-emerald-900/40 shadow-[0_2px_12px_rgba(40,51,78,0.02)]">
-          <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400">Collected Revenue</span>
-          <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">
-            €{totalCollectedEur.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Settled via cash, cards & InstaPay</div>
-        </div>
+          <article className="erp-card erp-card--moss rounded-2xl border border-emerald-100 bg-white p-5 shadow-[0_2px_12px_rgba(40,51,78,0.04)] dark:border-emerald-900/50 dark:bg-[#1E293B]">
+            <h2 className="erp-card-heading text-[11px] font-bold uppercase tracking-wide">Collected Revenue</h2>
+            <p className="erp-card-value mt-2 break-words text-3xl font-extrabold leading-none tabular-nums">
+              €{totalCollectedEur.toLocaleString()}
+            </p>
+            <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">Settled via cash, cards &amp; InstaPay</p>
+          </article>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#1E293B] border border-amber-100 dark:border-amber-900/40 shadow-[0_2px_12px_rgba(40,51,78,0.02)]">
-          <span className="text-[10px] font-bold uppercase text-amber-600 dark:text-amber-400">Outstanding Receivable</span>
-          <div className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 font-mono">
-            €{totalOutstandingEur.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Awaiting customer payment</div>
-        </div>
+          <article className="erp-card erp-card--peach rounded-2xl border border-amber-100 bg-white p-5 shadow-[0_2px_12px_rgba(40,51,78,0.04)] dark:border-amber-900/50 dark:bg-[#1E293B]">
+            <h2 className="erp-card-heading text-[11px] font-bold uppercase tracking-wide">Outstanding Receivable</h2>
+            <p className="erp-card-value mt-2 break-words text-3xl font-extrabold leading-none tabular-nums">
+              €{totalOutstandingEur.toLocaleString()}
+            </p>
+            <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">Awaiting customer payment</p>
+          </article>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#1E293B] border border-rose-100 dark:border-rose-900/40 shadow-[0_2px_12px_rgba(40,51,78,0.02)]">
-          <span className="text-[10px] font-bold uppercase text-rose-600 dark:text-rose-400">Center Expenses</span>
-          <div className="text-xl font-extrabold text-[#28334E] dark:text-white mt-1 font-mono">
-            {totalExpensesEgp.toLocaleString()} EGP <span className="text-xs text-slate-400 font-normal">/ €{totalExpensesEur}</span>
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Protectorate fees, O2, maintenance</div>
-        </div>
-      </div>}
+          <article className="erp-card erp-card--influenza rounded-2xl border border-rose-100 bg-white p-5 shadow-[0_2px_12px_rgba(40,51,78,0.04)] dark:border-rose-900/50 dark:bg-[#1E293B]">
+            <h2 className="erp-card-heading text-[11px] font-bold uppercase tracking-wide">Center Expenses</h2>
+            <p className="erp-card-value mt-2 break-words text-2xl font-extrabold leading-none tabular-nums">
+              {totalExpensesEgp.toLocaleString()} <span className="text-sm font-bold text-slate-600 dark:text-slate-300">EGP</span>
+            </p>
+            <p className="mt-2 text-sm font-bold tabular-nums text-rose-700 dark:text-rose-300">€{totalExpensesEur.toLocaleString()} EUR</p>
+            <p className="mt-3 text-xs text-slate-600 dark:text-slate-400">Protectorate fees, O2, maintenance</p>
+          </article>
+        </section>
+      )}
 
       {/* Tab Switcher */}
       <div role="tablist" aria-label="Customer request and finance views" className="flex flex-wrap items-center gap-2 border-b border-[#E8EEF7] dark:border-slate-800 pb-2">
@@ -1310,49 +1282,26 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       {canAccessFinance && (
         <details className="rounded-xl border border-[#E8EEF7] bg-white dark:border-slate-800 dark:bg-[#1E293B]">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:text-white">
-            EUR conversion rates
-            <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
-              Payment rates are saved with each receipt.
-            </span>
+            Live market currency reference
           </summary>
-          <form onSubmit={handleSaveFxRates} className="space-y-3 border-t border-[#E8EEF7] p-4 dark:border-slate-800">
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Enter how many euros one unit of each currency is worth. Rates are finance-controlled; no rate is guessed or fetched from an outside service.
-              {fxRates.updated_at && <> Last updated {new Date(fxRates.updated_at).toLocaleString()} by {fxRates.updated_by_name || 'Finance'}.</>}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <label htmlFor="finance-fx-eur" className="mb-1 block text-xs text-slate-600 dark:text-slate-300">EUR → EUR</label>
-                <input id="finance-fx-eur" value="1.00000000" readOnly className="min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300" />
+          <div className="border-t border-[#E8EEF7] p-4 dark:border-slate-800 sm:p-5">
+            <aside aria-labelledby="finance-xe-widget-title" className="mx-auto max-w-md rounded-xl border border-blue-100 bg-blue-50/50 p-3 dark:border-blue-900/50 dark:bg-blue-950/20">
+              <h2 id="finance-xe-widget-title" className="text-sm font-bold text-slate-900 dark:text-white">Live market reference</h2>
+              <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">Use XE as a live reference for currency conversion. ERP payment rates remain controlled separately in Settings.</p>
+              <div className="mx-auto mt-3 w-full max-w-[340px] overflow-hidden rounded-lg bg-white">
+                <iframe
+                  height={410}
+                  width={340}
+                  title="Xe FX widget"
+                  src="https://www.xe.com/currencyconverter/fx-widget?amount=1&from=USD&to=EUR"
+                  frameBorder="0"
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="block h-[410px] w-full"
+                />
               </div>
-              {(['EGP', 'USD', 'GBP'] as const).map((currency) => (
-                <div key={currency}>
-                  <label htmlFor={`finance-fx-${currency.toLowerCase()}`} className="mb-1 block text-xs text-slate-600 dark:text-slate-300">
-                    1 {currency} equals EUR
-                  </label>
-                  <input
-                    id={`finance-fx-${currency.toLowerCase()}`}
-                    type="number"
-                    min="0.00000001"
-                    max="1000"
-                    step="0.00000001"
-                    inputMode="decimal"
-                    value={fxRateDraft[currency]}
-                    onChange={(event) => setFxRateDraft((current) => ({ ...current, [currency]: event.target.value }))}
-                    placeholder="Enter current rate"
-                    className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-                  />
-                </div>
-              ))}
-            </div>
-            {fxError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{fxError}</p>}
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">A blank rate blocks cross-currency bill payments until set.</p>
-              <button type="submit" disabled={fxSaving} className="min-h-10 rounded-lg bg-[#4C8BF5] px-4 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4C8BF5]">
-                {fxSaving ? 'Saving rates...' : 'Save rates'}
-              </button>
-            </div>
-          </form>
+            </aside>
+          </div>
         </details>
       )}
 
@@ -1486,7 +1435,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <label htmlFor="daily-income-date" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                 Income date
               </label>
-              <input
+              <ErpDateTimePicker
                 id="daily-income-date"
                 type="date"
                 value={selectedDate}
@@ -1579,7 +1528,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 className="w-full bg-[#071322] border border-cyan-900/50 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
               />
             </div>
-            <select
+            <ErpSelect
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="bg-[#071322] border border-cyan-900/50 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-cyan-400"
@@ -1589,7 +1538,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <option value="partially_paid">Partially Paid</option>
               <option value="issued">Issued / Unpaid</option>
               <option value="overdue">Overdue</option>
-            </select>
+            </ErpSelect>
             <button
               type="button"
               onClick={exportInvoicesCsv}
@@ -1701,7 +1650,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <label htmlFor="daily-expenses-date" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                 Expense date
               </label>
-              <input
+              <ErpDateTimePicker
                 id="daily-expenses-date"
                 type="date"
                 value={selectedDate}
@@ -1829,18 +1778,18 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
             <div>
               <label htmlFor="history-customer" className="mb-1 block text-[11px] font-semibold text-slate-300">Customer</label>
-              <select id="history-customer" value={historyFilters.customer_id} onChange={(event) => setHistoryFilters({ ...historyFilters, customer_id: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white">
+              <ErpSelect id="history-customer" value={historyFilters.customer_id} onChange={(event) => setHistoryFilters({ ...historyFilters, customer_id: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white">
                 <option value="">All customers</option>
                 {students.map((student) => <option key={student.id} value={student.id}>{student.first_name} {student.last_name}</option>)}
-              </select>
+              </ErpSelect>
             </div>
             <div>
               <label htmlFor="history-from" className="mb-1 block text-[11px] font-semibold text-slate-300">From date</label>
-              <input id="history-from" type="date" value={historyFilters.from_date} onChange={(event) => setHistoryFilters({ ...historyFilters, from_date: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" />
+              <ErpDateTimePicker id="history-from" type="date" value={historyFilters.from_date} onChange={(event) => setHistoryFilters({ ...historyFilters, from_date: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" />
             </div>
             <div>
               <label htmlFor="history-to" className="mb-1 block text-[11px] font-semibold text-slate-300">To date</label>
-              <input id="history-to" type="date" value={historyFilters.to_date} onChange={(event) => setHistoryFilters({ ...historyFilters, to_date: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" />
+              <ErpDateTimePicker id="history-to" type="date" value={historyFilters.to_date} onChange={(event) => setHistoryFilters({ ...historyFilters, to_date: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" />
             </div>
             <div>
               <label htmlFor="history-service" className="mb-1 block text-[11px] font-semibold text-slate-300">Service</label>
@@ -1852,9 +1801,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
             </div>
             <div>
               <label htmlFor="history-currency" className="mb-1 block text-[11px] font-semibold text-slate-300">Currency</label>
-              <select id="history-currency" value={historyFilters.currency} onChange={(event) => setHistoryFilters({ ...historyFilters, currency: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white">
+              <ErpSelect id="history-currency" value={historyFilters.currency} onChange={(event) => setHistoryFilters({ ...historyFilters, currency: event.target.value })} className="min-h-10 w-full rounded-lg border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white">
                 <option value="">All currencies</option><option value="EUR">EUR</option><option value="USD">USD</option><option value="EGP">EGP</option><option value="GBP">GBP</option>
-              </select>
+              </ErpSelect>
             </div>
             <div>
               <label htmlFor="history-method" className="mb-1 block text-[11px] font-semibold text-slate-300">Payment method</label>
@@ -1942,7 +1891,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 {openingBalanceDraft.map((balance, index) => (
                   <div key={`${balance.account}-${balance.currency}-${index}`} className="grid grid-cols-12 gap-2">
                     <input aria-label={`Opening balance account ${index + 1}`} value={balance.account} onChange={(event) => setOpeningBalanceDraft((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, account: event.target.value } : row))} placeholder="Account name" className="col-span-6 min-h-9 rounded border border-cyan-900/50 bg-[#071322] px-2 text-xs text-white" />
-                    <select aria-label={`Opening balance currency ${index + 1}`} value={balance.currency} onChange={(event) => setOpeningBalanceDraft((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, currency: event.target.value } : row))} className="col-span-2 min-h-9 rounded border border-cyan-900/50 bg-[#071322] px-2 text-xs text-white"><option>EUR</option><option>USD</option><option>EGP</option><option>GBP</option></select>
+                    <ErpSelect aria-label={`Opening balance currency ${index + 1}`} value={balance.currency} onChange={(event) => setOpeningBalanceDraft((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, currency: event.target.value } : row))} className="col-span-2 min-h-9 rounded border border-cyan-900/50 bg-[#071322] px-2 text-xs text-white"><option>EUR</option><option>USD</option><option>EGP</option><option>GBP</option></ErpSelect>
                     <input aria-label={`Opening balance amount ${index + 1}`} type="number" min="0" step="0.01" value={balance.amount} onChange={(event) => setOpeningBalanceDraft((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, amount: Number(event.target.value) } : row))} className="col-span-3 min-h-9 rounded border border-cyan-900/50 bg-[#071322] px-2 text-right text-xs text-white" />
                     <button type="button" aria-label={`Remove opening balance ${balance.account}`} onClick={() => setOpeningBalanceDraft((current) => current.filter((_, rowIndex) => rowIndex !== index))} className="col-span-1 min-h-9 rounded text-rose-300 hover:bg-rose-950/50">×</button>
                   </div>
@@ -1961,16 +1910,16 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               </div>
               <div>
                 <label htmlFor="movement-type" className="mb-1 block text-[11px] font-semibold text-slate-300">Movement type</label>
-                <select id="movement-type" value={movementForm.movement_type} onChange={(event) => setMovementForm({ ...movementForm, movement_type: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white"><option value="transfer">Transfer</option><option value="exchange">Currency exchange</option></select>
+                <ErpSelect id="movement-type" value={movementForm.movement_type} onChange={(event) => setMovementForm({ ...movementForm, movement_type: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white"><option value="transfer">Transfer</option><option value="exchange">Currency exchange</option></ErpSelect>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 text-[11px] text-slate-300">From account<input required maxLength={100} value={movementForm.from_account} onChange={(event) => setMovementForm({ ...movementForm, from_account: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
                 <label className="space-y-1 text-[11px] text-slate-300">To account<input required maxLength={100} value={movementForm.to_account} onChange={(event) => setMovementForm({ ...movementForm, to_account: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
-                <label className="space-y-1 text-[11px] text-slate-300">From currency<select value={movementForm.from_currency} onChange={(event) => setMovementForm({ ...movementForm, from_currency: event.target.value, ...(movementForm.movement_type === 'transfer' ? { to_currency: event.target.value } : {}) })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white"><option>EUR</option><option>USD</option><option>EGP</option><option>GBP</option></select></label>
-                <label className="space-y-1 text-[11px] text-slate-300">To currency<select value={movementForm.to_currency} onChange={(event) => setMovementForm({ ...movementForm, to_currency: event.target.value })} disabled={movementForm.movement_type === 'transfer'} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white"><option>EUR</option><option>USD</option><option>EGP</option><option>GBP</option></select></label>
+                <label className="space-y-1 text-[11px] text-slate-300">From currency<ErpSelect value={movementForm.from_currency} onChange={(event) => setMovementForm({ ...movementForm, from_currency: event.target.value, ...(movementForm.movement_type === 'transfer' ? { to_currency: event.target.value } : {}) })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white"><option>EUR</option><option>USD</option><option>EGP</option><option>GBP</option></ErpSelect></label>
+                <label className="space-y-1 text-[11px] text-slate-300">To currency<ErpSelect value={movementForm.to_currency} onChange={(event) => setMovementForm({ ...movementForm, to_currency: event.target.value })} disabled={movementForm.movement_type === 'transfer'} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white"><option>EUR</option><option>USD</option><option>EGP</option><option>GBP</option></ErpSelect></label>
                 <label className="space-y-1 text-[11px] text-slate-300">Amount out<input required type="number" min="0.01" step="0.01" value={movementForm.from_amount || ''} onChange={(event) => setMovementForm({ ...movementForm, from_amount: Number(event.target.value), ...(movementForm.movement_type === 'transfer' ? { to_amount: Number(event.target.value) } : {}) })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
                 <label className="space-y-1 text-[11px] text-slate-300">Amount in<input required type="number" min="0.01" step="0.01" value={movementForm.to_amount || ''} onChange={(event) => setMovementForm({ ...movementForm, to_amount: Number(event.target.value) })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
-                <label className="space-y-1 text-[11px] text-slate-300">Date<input required type="date" value={movementForm.movement_date} onChange={(event) => setMovementForm({ ...movementForm, movement_date: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
+                <label className="space-y-1 text-[11px] text-slate-300">Date<ErpDateTimePicker required type="date" value={movementForm.movement_date} onChange={(event) => setMovementForm({ ...movementForm, movement_date: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
                 <label className="space-y-1 text-[11px] text-slate-300">Reference<input maxLength={100} value={movementForm.reference_number} onChange={(event) => setMovementForm({ ...movementForm, reference_number: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
               </div>
               <label className="block space-y-1 text-[11px] text-slate-300">Notes<input maxLength={500} value={movementForm.notes} onChange={(event) => setMovementForm({ ...movementForm, notes: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/50 bg-[#071322] px-3 text-xs text-white" /></label>
@@ -2059,7 +2008,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="request-customer" className="block text-slate-300 mb-1">Customer *</label>
-                  <select
+                  <ErpSelect
                     id="request-customer"
                     required
                     disabled={students.length === 0}
@@ -2073,11 +2022,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       </option>
                     ))}
                     {students.length === 0 && <option value="">No customer records available</option>}
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label htmlFor="request-due-date" className="block text-slate-300 mb-1">Bill due date *</label>
-                  <input
+                  <ErpDateTimePicker
                     id="request-due-date"
                     type="date"
                     required
@@ -2088,7 +2037,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="request-currency" className="block text-slate-300 mb-1">Bill currency *</label>
-                  <select
+                  <ErpSelect
                     id="request-currency"
                     value={newCustomerRequest.currency}
                     onChange={(event) => changeRequestCurrency(event.target.value)}
@@ -2098,7 +2047,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <option value="EGP">EGP (Egyptian Pound)</option>
                     <option value="USD">USD ($)</option>
                     <option value="GBP">GBP (£)</option>
-                  </select>
+                  </ErpSelect>
                 </div>
               </div>
 
@@ -2122,7 +2071,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <div key={`${index}-${item.category}`} className="grid grid-cols-1 sm:grid-cols-12 gap-3 rounded-xl border border-cyan-900/50 bg-[#0c1f36] p-3">
                       <div className="sm:col-span-3">
                         <label htmlFor={`request-category-${index}`} className="block text-slate-300 mb-1">Type</label>
-                        <select
+                        <ErpSelect
                           id={`request-category-${index}`}
                           value={item.category}
                           onChange={(event) => changeRequestItemCategory(index, event.target.value as RequestCategory)}
@@ -2136,11 +2085,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                           <option value="accommodation">Accommodation</option>
                           <option value="shop">Shop product</option>
                           <option value="other">Other</option>
-                        </select>
+                        </ErpSelect>
                       </div>
                       <div className="sm:col-span-12">
                         <label htmlFor={`request-beneficiary-${index}`} className="block text-slate-300 mb-1">Service for *</label>
-                        <select
+                        <ErpSelect
                           id={`request-beneficiary-${index}`}
                           required
                           value={item.beneficiary_student_id || newCustomerRequest.student_id}
@@ -2148,11 +2097,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                           className="w-full min-h-10 bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400"
                         >
                           {students.map((student) => <option key={student.id} value={student.id}>{student.first_name} {student.last_name}</option>)}
-                        </select>
+                        </ErpSelect>
                       </div>
                       <div className="sm:col-span-5">
                         <label htmlFor={`request-description-${index}`} className="block text-slate-300 mb-1">Item *</label>
-                        <select
+                        <ErpSelect
                           id={`request-description-${index}`}
                           required
                           value={item.description}
@@ -2164,13 +2113,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                               {catalogItem.description}
                             </option>
                           ))}
-                        </select>
+                        </ErpSelect>
                       </div>
                       {item.category === 'accommodation' && (
                         <div className="sm:col-span-12 grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <div>
                             <label htmlFor={`request-check-in-${index}`} className="block text-slate-300 mb-1">Check-in *</label>
-                            <input
+                            <ErpDateTimePicker
                               id={`request-check-in-${index}`}
                               type="date"
                               required
@@ -2185,7 +2134,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                           </div>
                           <div>
                             <label htmlFor={`request-check-out-${index}`} className="block text-slate-300 mb-1">Check-out *</label>
-                            <input
+                            <ErpDateTimePicker
                               id={`request-check-out-${index}`}
                               type="date"
                               required
@@ -2286,7 +2235,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   </div>
                   <div>
                     <label htmlFor="request-payment-method" className="block text-slate-300 mb-1">Method *</label>
-                    <select
+                    <ErpSelect
                       id="request-payment-method"
                       value={newCustomerRequest.initial_payment.payment_method}
                       onChange={(event) => setNewCustomerRequest((current) => ({
@@ -2305,7 +2254,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       <option value="Credit Card">Credit card</option>
                       <option value="Bank Transfer">Bank transfer</option>
                       <option value="InstaPay Egypt">InstaPay Egypt</option>
-                    </select>
+                    </ErpSelect>
                   </div>
                   <div>
                     <label htmlFor="request-payment-account" className="block text-slate-300 mb-1">Payment account *</label>
@@ -2323,7 +2272,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                   </div>
                   <div>
                     <label htmlFor="request-payment-date" className="block text-slate-300 mb-1">Payment date *</label>
-                    <input
+                    <ErpDateTimePicker
                       id="request-payment-date"
                       type="date"
                       required
@@ -2447,7 +2396,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
                 <div>
                   <label htmlFor="finance-payment-currency" className="block text-slate-400 mb-1">Currency received *</label>
-                  <select
+                  <ErpSelect
                     id="finance-payment-currency"
                     required
                     value={paymentData.currency}
@@ -2478,11 +2427,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <option value="EGP">EGP — Egyptian Pound</option>
                     <option value="USD">USD — US Dollar</option>
                     <option value="GBP">GBP — British Pound</option>
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label htmlFor="finance-payment-method" className="block text-slate-400 mb-1">Payment Method *</label>
-                  <select
+                  <ErpSelect
                     id="finance-payment-method"
                     value={paymentData.payment_method}
                     onChange={(e) => setPaymentData((current) => ({
@@ -2498,14 +2447,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <option value="Credit Card">Credit Card Terminal</option>
                     <option value="Bank Transfer">International Wire / SEPA</option>
                     <option value="InstaPay Egypt">InstaPay Egypt</option>
-                  </select>
+                  </ErpSelect>
                 </div>
               </div>
 
               <div aria-live="polite" className={`rounded-lg border p-3 ${paymentNeedsFxRate ? 'border-amber-800/60 bg-amber-950/30 text-amber-200' : 'border-cyan-900/50 bg-[#0c1f36] text-slate-300'}`}>
                 {paymentNeedsFxRate ? (
                   <p>
-                    An exchange rate is needed to apply this payment to the bill. Ask Finance to save the current EUR rates below the finance tabs.
+                    An exchange rate is needed to apply this payment to the bill. Ask Finance to save the current EUR rates in Settings.
                   </p>
                 ) : paymentExceedsInvoiceBalance ? (
                   <p role="alert">The converted payment is greater than the remaining bill balance.</p>
@@ -2524,7 +2473,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="finance-payment-date" className="block text-slate-400 mb-1">Payment date *</label>
-                  <input id="finance-payment-date" type="date" required value={paymentData.payment_date} onChange={(event) => setPaymentData({ ...paymentData, payment_date: event.target.value })} className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400" />
+                  <ErpDateTimePicker id="finance-payment-date" type="date" required value={paymentData.payment_date} onChange={(event) => setPaymentData({ ...paymentData, payment_date: event.target.value })} className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400" />
                 </div>
                 <div>
                   <label htmlFor="finance-payment-account" className="block text-slate-400 mb-1">Payment account *</label>
@@ -2590,22 +2539,22 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               {formError && <div role="alert" className="rounded-lg border border-rose-800 bg-rose-950/80 p-3 text-rose-200">{formError}</div>}
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 text-slate-300">Adjustment type
-                  <select value={adjustmentData.adjustment_type} onChange={(event) => setAdjustmentData({ ...adjustmentData, adjustment_type: event.target.value, direction: event.target.value === 'correction' ? adjustmentData.direction : 'debit' })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
+                  <ErpSelect value={adjustmentData.adjustment_type} onChange={(event) => setAdjustmentData({ ...adjustmentData, adjustment_type: event.target.value, direction: event.target.value === 'correction' ? adjustmentData.direction : 'debit' })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
                     <option value="refund">Refund</option><option value="reversal">Full reversal</option><option value="correction">Correction</option>
-                  </select>
+                  </ErpSelect>
                 </label>
                 <label className="space-y-1 text-slate-300">Direction
-                  <select value={adjustmentData.direction} disabled={adjustmentData.adjustment_type !== 'correction'} onChange={(event) => setAdjustmentData({ ...adjustmentData, direction: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white disabled:opacity-60">
+                  <ErpSelect value={adjustmentData.direction} disabled={adjustmentData.adjustment_type !== 'correction'} onChange={(event) => setAdjustmentData({ ...adjustmentData, direction: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white disabled:opacity-60">
                     <option value="debit">Debit · reduces cash collected</option><option value="credit">Credit · increases cash collected</option>
-                  </select>
+                  </ErpSelect>
                 </label>
                 <label className="space-y-1 text-slate-300">Date
-                  <input required type="date" value={adjustmentData.adjustment_date} onChange={(event) => setAdjustmentData({ ...adjustmentData, adjustment_date: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white" />
+                  <ErpDateTimePicker required type="date" value={adjustmentData.adjustment_date} onChange={(event) => setAdjustmentData({ ...adjustmentData, adjustment_date: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white" />
                 </label>
                 <label className="space-y-1 text-slate-300">Refund / adjustment method
-                  <select value={adjustmentData.payment_method} onChange={(event) => setAdjustmentData({ ...adjustmentData, payment_method: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
+                  <ErpSelect value={adjustmentData.payment_method} onChange={(event) => setAdjustmentData({ ...adjustmentData, payment_method: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
                     <option value={`Cash ${adjustmentTarget.payment.currency}`}>Cash ({adjustmentTarget.payment.currency})</option><option value="Credit Card">Credit card</option><option value="Bank Transfer">Bank transfer</option><option value="InstaPay Egypt">InstaPay Egypt</option>
-                  </select>
+                  </ErpSelect>
                 </label>
                 <label className="space-y-1 text-slate-300">Account
                   <input required maxLength={100} value={adjustmentData.payment_account} onChange={(event) => setAdjustmentData({ ...adjustmentData, payment_account: event.target.value })} className="min-h-10 w-full rounded border border-cyan-900/60 bg-[#071322] p-2 text-white" />
@@ -2630,13 +2579,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       ) : (
                         <div className="grid grid-cols-2 gap-2">
                           <label className="sr-only" htmlFor={`adjustment-service-${index}`}>Service</label>
-                          <select id={`adjustment-service-${index}`} required value={allocation.item_id} onChange={(event) => setAdjustmentAllocations((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, item_id: event.target.value } : row))} className="min-h-10 rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
+                          <ErpSelect id={`adjustment-service-${index}`} required value={allocation.item_id} onChange={(event) => setAdjustmentAllocations((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, item_id: event.target.value } : row))} className="min-h-10 rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
                             {(adjustmentTarget.invoice.items || []).map((item) => <option key={item.id} value={item.id}>{item.description}</option>)}
-                          </select>
+                          </ErpSelect>
                           <label className="sr-only" htmlFor={`adjustment-beneficiary-${index}`}>Beneficiary</label>
-                          <select id={`adjustment-beneficiary-${index}`} required value={allocation.beneficiary_student_id} onChange={(event) => setAdjustmentAllocations((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, beneficiary_student_id: event.target.value } : row))} className="min-h-10 rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
+                          <ErpSelect id={`adjustment-beneficiary-${index}`} required value={allocation.beneficiary_student_id} onChange={(event) => setAdjustmentAllocations((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, beneficiary_student_id: event.target.value } : row))} className="min-h-10 rounded border border-cyan-900/60 bg-[#071322] p-2 text-white">
                             {students.map((student) => <option key={student.id} value={student.id}>{student.first_name} {student.last_name}</option>)}
-                          </select>
+                          </ErpSelect>
                         </div>
                       )}
                       <label className="sr-only" htmlFor={`adjustment-amount-${index}`}>Adjustment amount for {original?.service_label || `service ${index + 1}`}</label>
@@ -2684,7 +2633,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
 
               <div>
                 <label className="block text-slate-400 mb-1">Student / Client *</label>
-                <select
+                <ErpSelect
                   required
                   value={newInvoice.student_id}
                   onChange={(e) => setNewInvoice({ ...newInvoice, student_id: e.target.value })}
@@ -2695,13 +2644,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                       {s.first_name} {s.last_name} ({s.email})
                     </option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Currency</label>
-                  <select
+                  <ErpSelect
                     value={newInvoice.currency}
                     onChange={(e) => setNewInvoice({ ...newInvoice, currency: e.target.value })}
                     className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus:outline-none focus:border-cyan-400"
@@ -2710,11 +2659,11 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <option value="EGP">EGP (Egyptian Pound)</option>
                     <option value="USD">USD ($)</option>
                     <option value="GBP">GBP (£)</option>
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Payment Due Date</label>
-                  <input
+                  <ErpDateTimePicker
                     type="date"
                     required
                     value={newInvoice.due_date}
@@ -2729,7 +2678,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 <h4 className="text-slate-300 font-semibold text-xs">Line Item Details</h4>
                 <div>
                   <label htmlFor="new-invoice-category" className="block text-slate-400 mb-1">Service type</label>
-                  <select
+                  <ErpSelect
                     id="new-invoice-category"
                     value={newInvoice.items[0]?.category}
                     onChange={(e) => {
@@ -2752,13 +2701,13 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     {['course', 'package', 'accommodation', 'activity', 'workshop', 'training', 'gear_rental', 'shop', 'other'].map((category) => (
                       <option key={category} value={category}>{category === 'training' ? 'Training session' : category.replace('_', ' ')}</option>
                     ))}
-                  </select>
+                  </ErpSelect>
                 </div>
                 {newInvoice.items[0]?.category === 'accommodation' && (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label htmlFor="new-invoice-check-in" className="block text-slate-400 mb-1">Check-in *</label>
-                      <input
+                      <ErpDateTimePicker
                         id="new-invoice-check-in"
                         type="date"
                         required
@@ -2778,7 +2727,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     </div>
                     <div>
                       <label htmlFor="new-invoice-check-out" className="block text-slate-400 mb-1">Check-out *</label>
-                      <input
+                      <ErpDateTimePicker
                         id="new-invoice-check-out"
                         type="date"
                         required
@@ -2903,14 +2852,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Expense Category *</label>
-                  <select
+                  <ErpSelect
                     required
                     value={newExpense.category}
                     onChange={(e) => setNewExpense({ ...newExpense, category: e.target.value })}
                     className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus:outline-none focus:border-cyan-400"
                   >
                     {financeCategories.expense.map((category) => <option key={category} value={category}>{category}</option>)}
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Vendor / Payee *</label>
@@ -2937,7 +2886,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Currency</label>
-                  <select
+                  <ErpSelect
                     value={newExpense.currency}
                     onChange={(e) => {
                       const currency = e.target.value;
@@ -2955,14 +2904,14 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <option value="EUR">EUR (€)</option>
                     <option value="USD">USD ($)</option>
                     <option value="GBP">GBP (£)</option>
-                  </select>
+                  </ErpSelect>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="expense-payment-method" className="block text-slate-400 mb-1">Payment method *</label>
-                  <select
+                  <ErpSelect
                     id="expense-payment-method"
                     required
                     value={newExpense.payment_method}
@@ -2973,7 +2922,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
                     <option value="Credit Card">Credit card</option>
                     <option value="Bank Transfer">Bank transfer</option>
                     <option value="InstaPay Egypt">InstaPay Egypt</option>
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label htmlFor="expense-payment-account" className="block text-slate-400 mb-1">Payment account *</label>
@@ -3002,7 +2951,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Date</label>
-                  <input
+                  <ErpDateTimePicker
                     type="date"
                     value={newExpense.expense_date}
                     onChange={(e) => setNewExpense({ ...newExpense, expense_date: e.target.value })}
@@ -3042,8 +2991,9 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
       )}
       {selectedBill && (
         <InvoiceBillDialog
-          invoice={selectedBill.invoice}
+          invoice={invoices.find((invoice) => invoice.id === selectedBill.invoice.id) ?? selectedBill.invoice}
           requestId={selectedBill.requestId}
+          sidePanel={selectedBill.sidePanel}
           userRole={userRole}
           onClose={() => setSelectedBill(null)}
           onSave={handleBillSave}

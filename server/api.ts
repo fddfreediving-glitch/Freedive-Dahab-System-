@@ -573,7 +573,14 @@ apiRouter.post('/students', requireAuth, (req: Request, res: Response): void => 
     departure_date,
     needs_accommodation,
     needs_airport_transfer,
+    flight_number,
+    airline_name,
+    flight_arrival_at,
+    transportation_requirements,
+    hotel_name,
+    assigned_driver,
     nationality,
+    age,
     date_of_birth,
     certification_agency,
     certification_level,
@@ -623,7 +630,24 @@ apiRouter.post('/students', requireAuth, (req: Request, res: Response): void => 
     res.status(400).json({ error: 'Date of birth must be a valid date that is not in the future' });
     return;
   }
-  const stayError = validateStayDetails({ whatsapp, arrival_date, departure_date, needs_accommodation, needs_airport_transfer });
+  if (age !== undefined && age !== null && age !== '' && (!Number.isInteger(Number(age)) || Number(age) < 1 || Number(age) > 120)) {
+    res.status(400).json({ error: 'Age must be a whole number between 1 and 120' });
+    return;
+  }
+  const stayError = validateStayDetails({
+    whatsapp,
+    arrival_date,
+    departure_date,
+    needs_accommodation,
+    needs_airport_transfer,
+    flight_number,
+    airline_name,
+    flight_arrival_at,
+    transportation_requirements,
+    hotel_name,
+    assigned_driver,
+    notes,
+  });
   if (stayError) {
     res.status(400).json({ error: stayError });
     return;
@@ -650,24 +674,33 @@ apiRouter.post('/students', requireAuth, (req: Request, res: Response): void => 
   db.prepare(`
     INSERT INTO students (
       id, first_name, last_name, email, phone, whatsapp, arrival_date, departure_date,
-      needs_accommodation, needs_airport_transfer, nationality, date_of_birth,
-      certification_agency, certification_level, total_depth_pb, static_apnea_pb,
-      medical_waiver_signed, medical_waiver_date, medical_clearance_status, medical_notes,
-      emergency_contact_name, emergency_contact_phone, insurance_details,
-      source_channel, status, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      needs_accommodation, needs_airport_transfer, flight_number, airline_name,
+      flight_arrival_at, transportation_requirements, hotel_name, assigned_driver,
+      nationality, age, date_of_birth, certification_agency, certification_level,
+      total_depth_pb, static_apnea_pb, medical_waiver_signed, medical_waiver_date,
+      medical_clearance_status, medical_notes, emergency_contact_name,
+      emergency_contact_phone, insurance_details, source_channel, status, notes,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     first_name.trim(),
     last_name.trim(),
     email.toLowerCase().trim(),
     phone || null,
-    typeof whatsapp === 'string' && whatsapp.trim() ? whatsapp.trim() : null,
+    optionalText(whatsapp),
     arrival_date || null,
     departure_date || null,
     stayFlag(needs_accommodation) ?? 0,
     stayFlag(needs_airport_transfer) ?? 0,
+    optionalText(flight_number),
+    optionalText(airline_name),
+    flight_arrival_at || null,
+    optionalText(transportation_requirements),
+    optionalText(hotel_name),
+    optionalText(assigned_driver),
     nationality || null,
+    age === undefined || age === null || age === '' ? null : Number(age),
     date_of_birth || null,
     certification_agency || 'None',
     certification_level || 'Beginner',
@@ -747,6 +780,13 @@ apiRouter.patch('/students/:id', requireAuth, (req: Request, res: Response): voi
     departure_date: nextDeparture,
     needs_accommodation: req.body.needs_accommodation,
     needs_airport_transfer: req.body.needs_airport_transfer,
+    flight_number: req.body.flight_number,
+    airline_name: req.body.airline_name,
+    flight_arrival_at: req.body.flight_arrival_at,
+    transportation_requirements: req.body.transportation_requirements,
+    hotel_name: req.body.hotel_name,
+    assigned_driver: req.body.assigned_driver,
+    notes: req.body.notes,
   });
   if (stayError) {
     res.status(400).json({ error: stayError });
@@ -754,13 +794,35 @@ apiRouter.patch('/students/:id', requireAuth, (req: Request, res: Response): voi
   }
 
   const allowedFields = [
-    'first_name', 'last_name', 'phone', 'whatsapp', 'arrival_date', 'departure_date',
-    'needs_accommodation', 'needs_airport_transfer', 'nationality', 'date_of_birth',
-    'certification_agency', 'certification_level', 'total_depth_pb',
-    'static_apnea_pb', 'medical_waiver_signed', 'medical_waiver_date',
-    'medical_clearance_status', 'medical_notes', 'emergency_contact_name', 'emergency_contact_phone',
-    'insurance_details', 'source_channel', 'status', 'notes'
+    'first_name', 'last_name', 'email', 'phone', 'whatsapp', 'whatsapp_status', 'transfer_status', 'arrival_date', 'departure_date',
+    'needs_accommodation', 'needs_airport_transfer', 'flight_number', 'airline_name',
+    'flight_arrival_at', 'transportation_requirements', 'hotel_name', 'assigned_driver',
+    'nationality', 'age', 'date_of_birth', 'certification_agency', 'certification_level',
+    'total_depth_pb', 'static_apnea_pb', 'medical_waiver_signed', 'medical_waiver_date',
+    'medical_clearance_status', 'medical_notes', 'emergency_contact_name',
+    'emergency_contact_phone', 'insurance_details', 'source_channel', 'status', 'notes'
   ];
+
+  const customerRecordFields = [
+    'first_name', 'last_name', 'email', 'phone', 'whatsapp', 'whatsapp_status', 'transfer_status',
+    'arrival_date', 'departure_date', 'needs_accommodation', 'needs_airport_transfer',
+    'flight_number', 'airline_name', 'flight_arrival_at', 'transportation_requirements',
+    'hotel_name', 'assigned_driver', 'source_channel', 'status', 'notes',
+  ];
+  const diverProfileFields = [
+    'nationality', 'age', 'date_of_birth', 'certification_agency', 'certification_level',
+    'total_depth_pb', 'static_apnea_pb',
+  ];
+  const customerRecordChanged = customerRecordFields.some((field) => req.body[field] !== undefined);
+  const diverProfileChanged = diverProfileFields.some((field) => req.body[field] !== undefined);
+  if (customerRecordChanged && !['owner', 'finance', 'operations_manager', 'front_desk_crm'].includes(req.user!.role)) {
+    res.status(403).json({ error: 'Only authorized customer operations roles may update customer contact and trip details' });
+    return;
+  }
+  if (diverProfileChanged && !['owner', 'operations_manager', 'front_desk_crm', 'instructor'].includes(req.user!.role)) {
+    res.status(403).json({ error: 'Only authorized operations and instructor roles may update diver profile details' });
+    return;
+  }
 
   const updates: string[] = ['updated_at = ?'];
   const values: any[] = [new Date().toISOString()];
@@ -783,11 +845,36 @@ apiRouter.patch('/students/:id', requireAuth, (req: Request, res: Response): voi
           return;
         }
       }
+      if (field === 'age' && req.body.age !== null && req.body.age !== '' && (!Number.isInteger(Number(req.body.age)) || Number(req.body.age) < 1 || Number(req.body.age) > 120)) {
+        res.status(400).json({ error: 'Age must be a whole number between 1 and 120' });
+        return;
+      }
+      if (field === 'whatsapp_status' && !['available', 'not_available', 'confirm_later', 'contacted', null].includes(req.body[field])) {
+        res.status(400).json({ error: 'WhatsApp status must be available, not_available, confirm_later, or contacted' });
+        return;
+      }
+      if (field === 'transfer_status' && !['required', 'not_required', 'confirm_later', 'arranged', null].includes(req.body[field])) {
+        res.status(400).json({ error: 'Transfer status must be required, not_required, confirm_later, or arranged' });
+        return;
+      }
+      if (field === 'email' && (typeof req.body.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(req.body.email.trim()) || req.body.email.trim().length > 120)) {
+        res.status(400).json({ error: 'Enter a valid email address (120 characters or fewer).' });
+        return;
+      }
+      if ((field === 'first_name' || field === 'last_name') && (typeof req.body[field] !== 'string' || !req.body[field].trim() || req.body[field].trim().length > 100)) {
+        res.status(400).json({ error: 'Customer first and last names are required and must be 100 characters or fewer.' });
+        return;
+      }
       updates.push(`${field} = ?`);
       let val = req.body[field];
       if (field === 'medical_waiver_signed') val = val === true || val === 1 ? 1 : 0;
       if (field === 'needs_accommodation' || field === 'needs_airport_transfer') val = stayFlag(val) ?? 0;
-      if (field === 'arrival_date' || field === 'departure_date' || field === 'whatsapp') val = val || null;
+      if (['arrival_date', 'departure_date', 'flight_arrival_at'].includes(field)) val = val || null;
+      if (['whatsapp', 'whatsapp_status', 'transfer_status', 'flight_number', 'airline_name', 'transportation_requirements', 'hotel_name', 'assigned_driver', 'notes'].includes(field)) {
+        val = optionalText(val);
+      }
+      if (field === 'email') val = val.trim().toLowerCase();
+      if (field === 'first_name' || field === 'last_name') val = String(val).trim().slice(0, 100);
       values.push(val);
     }
   }
@@ -1933,26 +2020,70 @@ function isValidDate(value: unknown): value is string {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function getAccommodationNights(checkIn: string, checkOut: string): number {
+  return (Date.parse(`${checkOut}T00:00:00.000Z`) - Date.parse(`${checkIn}T00:00:00.000Z`)) / 86_400_000;
+}
+
+function isValidLocalDateTime(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [, year, month, day, hour, minute] = match.map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  return parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day &&
+    parsed.getUTCHours() === hour &&
+    parsed.getUTCMinutes() === minute;
+}
+
 type StayDetails = {
   whatsapp?: unknown;
   arrival_date?: unknown;
   departure_date?: unknown;
   needs_accommodation?: unknown;
   needs_airport_transfer?: unknown;
+  flight_number?: unknown;
+  airline_name?: unknown;
+  flight_arrival_at?: unknown;
+  transportation_requirements?: unknown;
+  hotel_name?: unknown;
+  assigned_driver?: unknown;
+  notes?: unknown;
 };
 
 function validateStayDetails(details: StayDetails): string | null {
-  const { whatsapp, arrival_date, departure_date, needs_accommodation, needs_airport_transfer } = details;
-  if (whatsapp !== undefined && whatsapp !== null && typeof whatsapp !== 'string') {
-    return 'WhatsApp number must be text';
-  }
-  if (typeof whatsapp === 'string' && whatsapp.trim().length > 60) {
-    return 'WhatsApp number must be 60 characters or fewer';
+  const {
+    arrival_date,
+    departure_date,
+    needs_accommodation,
+    needs_airport_transfer,
+    flight_arrival_at,
+  } = details;
+  const textFields = [
+    ['WhatsApp number', details.whatsapp, 60],
+    ['Flight number', details.flight_number, 50],
+    ['Airline name', details.airline_name, 100],
+    ['Transportation requirements', details.transportation_requirements, 1000],
+    ['Hotel name', details.hotel_name, 150],
+    ['Assigned driver', details.assigned_driver, 150],
+    ['Comments', details.notes, 4000],
+  ] as const;
+  for (const [label, value, maxLength] of textFields) {
+    if (value !== undefined && value !== null && typeof value !== 'string') {
+      return `${label} must be text`;
+    }
+    if (typeof value === 'string' && value.trim().length > maxLength) {
+      return `${label} must be ${maxLength} characters or fewer`;
+    }
   }
   for (const [label, value] of [['Arrival date', arrival_date], ['Check-out date', departure_date]] as const) {
     if (value !== undefined && value !== null && value !== '' && !isValidDate(value)) {
       return `${label} must be a valid calendar date`;
     }
+  }
+  if (flight_arrival_at !== undefined && flight_arrival_at !== null && flight_arrival_at !== '' && !isValidLocalDateTime(flight_arrival_at)) {
+    return 'Flight arrival date and time must be valid';
   }
   for (const [label, value] of [['Accommodation', needs_accommodation], ['Airport transfer', needs_airport_transfer]] as const) {
     if (value !== undefined && typeof value !== 'boolean' && value !== 0 && value !== 1) {
@@ -1963,6 +2094,10 @@ function validateStayDetails(details: StayDetails): string | null {
     return 'Check-out date cannot be before the arrival date';
   }
   return null;
+}
+
+function optionalText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
 function stayFlag(value: unknown): number | null {
@@ -2422,8 +2557,11 @@ apiRouter.post('/customer-requests', requireAuth, requireRole(customerRequestRol
   for (const item of items) {
     let description = typeof item?.description === 'string' ? item.description.trim() : '';
     const category = item?.category;
-    const quantity = Number(item?.quantity);
+    let quantity = Number(item?.quantity);
     const unitPrice = Number(item?.unit_price);
+    if (category === 'accommodation' && isValidDate(item?.check_in_date) && isValidDate(item?.check_out_date) && item.check_out_date > item.check_in_date) {
+      quantity = getAccommodationNights(item.check_in_date, item.check_out_date);
+    }
     if (
       !customerRequestCategories.has(category) ||
       !description ||
@@ -2448,6 +2586,7 @@ apiRouter.post('/customer-requests', requireAuth, requireRole(customerRequestRol
       }
       checkInDate = item.check_in_date;
       checkOutDate = item.check_out_date;
+      quantity = getAccommodationNights(item.check_in_date, item.check_out_date);
     } else if (item.check_in_date !== undefined || item.check_out_date !== undefined) {
       res.status(400).json({ error: 'Check-in and check-out dates are only valid for accommodation items' });
       return;
@@ -2532,9 +2671,8 @@ apiRouter.post('/customer-requests', requireAuth, requireRole(customerRequestRol
   }
 
   const depositCents = Math.round(Number(initial_payment.amount) * 100);
-  const minimumDepositCents = Math.ceil(totalCents * 0.3);
-  if (!Number.isFinite(depositCents) || depositCents < minimumDepositCents || depositCents > totalCents) {
-    res.status(400).json({ error: 'Deposit must be at least 30% of the request total and no more than the total' });
+  if (!Number.isFinite(depositCents) || depositCents <= 0 || depositCents > totalCents) {
+    res.status(400).json({ error: 'Deposit must be greater than zero and no more than the request total' });
     return;
   }
 
@@ -2870,6 +3008,124 @@ apiRouter.get('/finance/invoices', requireAuth, requireRole(['owner', 'finance']
   res.json(enriched);
 });
 
+// Create a customer (or reuse a registered contact) and add an invoice from the Customers workspace.
+apiRouter.post('/customers/with-invoice', requireAuth, requireRole(['owner', 'finance']), (req: Request, res: Response): void => {
+  const { customer, invoice } = req.body || {};
+  const submittedItems = Array.isArray(invoice?.items) ? invoice.items : invoice?.item ? [invoice.item] : [];
+  const items = submittedItems.map((item: any) => {
+    if (item?.category !== 'accommodation' || !isValidDate(item.check_in_date) || !isValidDate(item.check_out_date) || item.check_out_date <= item.check_in_date) return item;
+    return { ...item, quantity: getAccommodationNights(item.check_in_date, item.check_out_date) };
+  });
+  const existingStudentId = typeof customer?.student_id === 'string' ? customer.student_id : '';
+  const firstName = typeof customer?.first_name === 'string' ? customer.first_name.trim() : '';
+  const lastName = typeof customer?.last_name === 'string' ? customer.last_name.trim() : '';
+  const email = typeof customer?.email === 'string' ? customer.email.trim().toLowerCase() : '';
+  const selectedStudent = existingStudentId ? db.prepare('SELECT id, email FROM students WHERE id = ?').get(existingStudentId) as { id: string; email: string } | undefined : undefined;
+  const existingStudent = selectedStudent || db.prepare('SELECT id, email FROM students WHERE email = ?').get(email) as { id: string; email: string } | undefined;
+  const currency = invoice?.currency;
+  const taxRate = Number(invoice?.tax_rate ?? 0);
+  const hasInvalidItem = items.length === 0 || items.some((item: any) => {
+    const unitPrice = Number(item?.unit_price);
+    const quantity = Number(item?.quantity ?? 1);
+    return !item || typeof item.description !== 'string' || !item.description.trim() || item.description.trim().length > 200 ||
+      !customerRequestCategories.has(item.category) || !Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 10_000_000 ||
+      !Number.isFinite(quantity) || quantity <= 0 || quantity > 1000 ||
+      (item.service_start_date && !isValidDate(item.service_start_date)) ||
+      (item.category === 'accommodation' && (!isValidDate(item.check_in_date) || !isValidDate(item.check_out_date) || item.check_out_date <= item.check_in_date));
+  });
+  const issueDate = invoice?.issue_date;
+  const dueDate = invoice?.due_date;
+  if (!firstName || !lastName || !email || !/^\S+@\S+\.\S+$/.test(email) || email.length > 254 ||
+    (existingStudentId && !selectedStudent) || (selectedStudent && selectedStudent.email.trim().toLowerCase() !== email)) {
+    res.status(400).json({ error: 'Enter the customer’s first name, last name, and a valid email.' }); return;
+  }
+  if (hasInvalidItem) {
+    res.status(400).json({ error: 'Choose a billable item and enter a valid quantity and price.' }); return;
+  }
+  if (!billingCurrencies.has(currency) || !isValidDate(issueDate) || !isValidDate(dueDate) || dueDate < issueDate) {
+    res.status(400).json({ error: 'Choose a supported invoice currency and valid invoice and due dates.' }); return;
+  }
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+    res.status(400).json({ error: 'Tax rate must be between 0 and 100%.' }); return;
+  }
+  if (customer?.course_start_date && !isValidDate(customer.course_start_date)) {
+    res.status(400).json({ error: 'Course start date must be a valid date.' }); return;
+  }
+  const stayError = validateStayDetails({
+    whatsapp: customer.whatsapp,
+    arrival_date: customer.arrival_date,
+    departure_date: customer.departure_date,
+    needs_accommodation: customer.needs_accommodation,
+    needs_airport_transfer: customer.needs_airport_transfer,
+    flight_number: customer.flight_number,
+    airline_name: customer.airline_name,
+    flight_arrival_at: customer.flight_arrival_at,
+    transportation_requirements: customer.transportation_requirements,
+    hotel_name: customer.hotel_name,
+    assigned_driver: customer.assigned_driver,
+    notes: customer.notes,
+  });
+  if (stayError) { res.status(400).json({ error: stayError }); return; }
+  const studentId = existingStudent?.id || ('std_' + crypto.randomUUID().slice(0, 10));
+  const invoiceId = 'inv_' + crypto.randomUUID().slice(0, 10);
+  const now = new Date().toISOString();
+  const subtotal = Math.round(items.reduce((sum: number, item: any) => sum + Number(item.quantity ?? 1) * Number(item.unit_price), 0) * 100) / 100;
+  const taxAmount = Math.round(subtotal * taxRate) / 100;
+  const totalAmount = subtotal + taxAmount;
+  const comment = typeof customer.notes === 'string' ? customer.notes.trim().slice(0, 500) : '';
+  const create = db.transaction(() => {
+    if (existingStudent) {
+      db.prepare(`UPDATE students SET phone = COALESCE(?, phone), whatsapp = COALESCE(?, whatsapp), arrival_date = COALESCE(?, arrival_date), departure_date = COALESCE(?, departure_date),
+        needs_accommodation = COALESCE(?, needs_accommodation), needs_airport_transfer = COALESCE(?, needs_airport_transfer),
+        whatsapp_status = COALESCE(?, whatsapp_status), transfer_status = COALESCE(?, transfer_status), flight_number = COALESCE(?, flight_number), airline_name = COALESCE(?, airline_name),
+        flight_arrival_at = COALESCE(?, flight_arrival_at), transportation_requirements = COALESCE(?, transportation_requirements), hotel_name = COALESCE(?, hotel_name),
+        assigned_driver = COALESCE(?, assigned_driver), notes = COALESCE(?, notes), updated_at = ? WHERE id = ?`)
+        .run(optionalText(customer.phone), optionalText(customer.whatsapp), customer.arrival_date || null, customer.departure_date || null,
+          customer.needs_accommodation == null ? null : customer.needs_accommodation ? 1 : 0,
+          customer.needs_airport_transfer == null ? null : customer.needs_airport_transfer ? 1 : 0,
+          optionalText(customer.whatsapp_status), optionalText(customer.transfer_status),
+          optionalText(customer.flight_number), optionalText(customer.airline_name), customer.flight_arrival_at || null,
+          optionalText(customer.transportation_requirements), optionalText(customer.hotel_name), optionalText(customer.assigned_driver), comment || null, now, studentId);
+    } else db.prepare(`INSERT INTO students (id, first_name, last_name, email, phone, whatsapp, arrival_date, departure_date,
+      needs_accommodation, needs_airport_transfer, whatsapp_status, transfer_status, flight_number, airline_name, flight_arrival_at,
+      transportation_requirements, hotel_name, assigned_driver, status, notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`)
+      .run(studentId, firstName, lastName, email, customer.phone || null, optionalText(customer.whatsapp),
+        customer.arrival_date || null, customer.departure_date || null, customer.needs_accommodation ? 1 : 0,
+        customer.needs_airport_transfer ? 1 : 0, optionalText(customer.whatsapp_status), optionalText(customer.transfer_status),
+        optionalText(customer.flight_number), optionalText(customer.airline_name),
+        customer.flight_arrival_at || null, optionalText(customer.transportation_requirements), optionalText(customer.hotel_name),
+        optionalText(customer.assigned_driver), comment || null, now, now);
+    db.prepare(`INSERT INTO invoices (id, invoice_number, student_id, issue_date, due_date, currency, subtotal,
+      tax_rate, tax_amount, total_amount, paid_amount, status, notes, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'issued', ?, ?, ?, ?)`)
+      .run(invoiceId, `INV-${issueDate.slice(0, 4)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`,
+        studentId, issueDate, dueDate, currency, subtotal, taxRate, taxAmount, totalAmount, comment || null, req.user!.id, now, now);
+    const insertItem = db.prepare(`INSERT INTO invoice_items (id, invoice_id, category, description, quantity, unit_price, total_price, check_in_date, check_out_date, service_start_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    items.forEach((item: any, index: number) => {
+      const quantity = Number(item.quantity ?? 1);
+      const unitPrice = Number(item.unit_price);
+      insertItem.run(`item_${invoiceId}_${index}`, invoiceId, item.category, item.description.trim(), quantity, unitPrice,
+        Math.round(quantity * unitPrice * 100) / 100,
+        item.category === 'accommodation' ? item.check_in_date : null,
+        item.category === 'accommodation' ? item.check_out_date : null,
+        item.service_start_date || (index === 0 ? customer.course_start_date || null : null));
+    });
+  });
+  try { create(); } catch (error: any) {
+    if (String(error?.message || '').includes('UNIQUE')) { res.status(409).json({ error: 'A record with this identifier already exists. Please try again.' }); return; }
+    throw error;
+  }
+  if (!existingStudent) logAudit({ userId: req.user!.id, userEmail: req.user!.email, userRole: req.user!.role,
+    action: 'CREATE_STUDENT', entityType: 'STUDENT', entityId: studentId,
+    details: { name: `${firstName} ${lastName}`, email, invoiceId }, ip: req.ip });
+  logAudit({ userId: req.user!.id, userEmail: req.user!.email, userRole: req.user!.role,
+    action: 'CREATE_INVOICE', entityType: 'INVOICE', entityId: invoiceId,
+    details: { student_id: studentId, totalAmount: subtotal, currency, source: 'customers' }, ip: req.ip });
+  res.status(201).json({ studentId, invoiceId, totalAmount: subtotal, currency, message: 'Customer and invoice created.' });
+});
+
 apiRouter.patch('/finance/invoices/:id', requireAuth, requireRole(['owner', 'finance']), (req: Request, res: Response): void => {
   const { id } = req.params;
   const { issue_date, due_date, tax_rate, notes, items } = req.body || {};
@@ -2913,13 +3169,21 @@ apiRouter.patch('/finance/invoices/:id', requireAuth, requireRole(['owner', 'fin
     totalCents: number;
     checkInDate?: string;
     checkOutDate?: string;
+    serviceStartDate?: string;
   }> = [];
   let subtotalCents = 0;
   for (const item of items) {
     const category = item?.category;
     const description = typeof item?.description === 'string' ? item.description.trim() : '';
-    const quantity = Number(item?.quantity);
+    let quantity = Number(item?.quantity);
     const unitPrice = Number(item?.unit_price);
+    if (item?.service_start_date && !isValidDate(item.service_start_date)) {
+      res.status(400).json({ error: 'Event start date must be a valid date' });
+      return;
+    }
+    if (category === 'accommodation' && isValidDate(item?.check_in_date) && isValidDate(item?.check_out_date) && item.check_out_date > item.check_in_date) {
+      quantity = getAccommodationNights(item.check_in_date, item.check_out_date);
+    }
     if (
       !customerRequestCategories.has(category) ||
       !description ||
@@ -2944,6 +3208,7 @@ apiRouter.patch('/finance/invoices/:id', requireAuth, requireRole(['owner', 'fin
       }
       checkInDate = item.check_in_date;
       checkOutDate = item.check_out_date;
+      quantity = getAccommodationNights(item.check_in_date, item.check_out_date);
     } else if (item.check_in_date !== undefined || item.check_out_date !== undefined) {
       res.status(400).json({ error: 'Check-in and check-out dates are only valid for accommodation items' });
       return;
@@ -2952,7 +3217,7 @@ apiRouter.patch('/finance/invoices/:id', requireAuth, requireRole(['owner', 'fin
     const roundedUnitPrice = Math.round(unitPrice * 100) / 100;
     const totalCents = Math.round(quantity * roundedUnitPrice * 100);
     subtotalCents += totalCents;
-    normalizedItems.push({ category, description, quantity, unitPrice: roundedUnitPrice, totalCents, checkInDate, checkOutDate });
+    normalizedItems.push({ category, description, quantity, unitPrice: roundedUnitPrice, totalCents, checkInDate, checkOutDate, serviceStartDate: item.service_start_date || undefined });
   }
 
   const taxCents = Math.round(subtotalCents * tax_rate / 100);
@@ -2980,8 +3245,8 @@ apiRouter.patch('/finance/invoices/:id', requireAuth, requireRole(['owner', 'fin
     db.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').run(id);
     const insertItem = db.prepare(`
       INSERT INTO invoice_items (
-        id, invoice_id, category, description, quantity, unit_price, total_price, check_in_date, check_out_date
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, invoice_id, category, description, quantity, unit_price, total_price, check_in_date, check_out_date, service_start_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     normalizedItems.forEach((item, index) => {
       insertItem.run(
@@ -2994,6 +3259,7 @@ apiRouter.patch('/finance/invoices/:id', requireAuth, requireRole(['owner', 'fin
         item.totalCents / 100,
         item.checkInDate || null,
         item.checkOutDate || null,
+        item.serviceStartDate || null,
       );
     });
     db.prepare('UPDATE customer_requests SET special_request = ?, updated_at = ? WHERE invoice_id = ?')
@@ -3056,11 +3322,14 @@ apiRouter.post('/finance/invoices', requireAuth, requireRole(['owner', 'finance'
     return;
   }
 
+  const pricedItems = items.map((item: any) => item.category === 'accommodation'
+    ? { ...item, quantity: getAccommodationNights(item.check_in_date, item.check_out_date) }
+    : item);
+
   let subtotal = 0;
-  for (const it of items) {
+  for (const it of pricedItems) {
     subtotal += Number(it.quantity) * Number(it.unit_price);
   }
-
   const taxRate = Number(tax_rate) || 0;
   const taxAmount = (subtotal * taxRate) / 100;
   const totalAmount = subtotal + taxAmount;
@@ -3099,8 +3368,8 @@ apiRouter.post('/finance/invoices', requireAuth, requireRole(['owner', 'finance'
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
+  for (let i = 0; i < pricedItems.length; i++) {
+    const item = pricedItems[i];
     const qty = Number(item.quantity);
     const unitPrice = Number(item.unit_price);
     insertItem.run(
@@ -4435,6 +4704,7 @@ const DEFAULT_CENTER_SETTINGS: Record<string, string> = {
   notify_deposit_reminders: 'true',
   notify_low_stock_alerts: 'true',
   notify_waiver_expiring: 'true',
+  notify_arrival_reminders: 'true',
   notify_daily_summary_email: 'false',
 };
 
@@ -4459,6 +4729,7 @@ const centerSettingValidators: Record<string, (value: unknown) => boolean> = {
   notify_deposit_reminders: (value) => typeof value === 'boolean',
   notify_low_stock_alerts: (value) => typeof value === 'boolean',
   notify_waiver_expiring: (value) => typeof value === 'boolean',
+  notify_arrival_reminders: (value) => typeof value === 'boolean',
   notify_daily_summary_email: (value) => typeof value === 'boolean',
 };
 

@@ -1,3 +1,6 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
+import { PhoneNumberInput } from './ui/phone-number-input';
 import React, { useState } from 'react';
 import { ArrowLeft, Check, UserRoundPlus } from 'lucide-react';
 import type { StudentRegistrationInput, UserRole } from '../types';
@@ -9,24 +12,28 @@ interface StudentRegistrationPageProps {
 }
 
 interface RegistrationFormState {
+  registration_type: 'new' | 'returning';
+  age: string;
   first_name: string;
   last_name: string;
   email: string;
-  phone: string;
   whatsapp: string;
   arrival_date: string;
   departure_date: string;
   needs_accommodation: boolean;
   needs_airport_transfer: boolean;
+  flight_number: string;
+  airline_name: string;
+  flight_arrival_at: string;
+  transportation_requirements: string;
+  hotel_name: string;
+  assigned_driver: string;
   nationality: string;
   date_of_birth: string;
   certification_agency: string;
   certification_level: string;
   total_depth_pb: string;
   static_apnea_pb: string;
-  medical_waiver_signed: boolean;
-  medical_waiver_date: string;
-  medical_clearance_status: NonNullable<StudentRegistrationInput['medical_clearance_status']>;
   medical_notes: string;
   emergency_contact_name: string;
   emergency_contact_phone: string;
@@ -37,24 +44,28 @@ interface RegistrationFormState {
 }
 
 const initialForm = (): RegistrationFormState => ({
+  registration_type: 'new',
+  age: '',
   first_name: '',
   last_name: '',
   email: '',
-  phone: '',
   whatsapp: '',
   arrival_date: '',
   departure_date: '',
   needs_accommodation: false,
   needs_airport_transfer: false,
+  flight_number: '',
+  airline_name: '',
+  flight_arrival_at: '',
+  transportation_requirements: '',
+  hotel_name: '',
+  assigned_driver: '',
   nationality: '',
   date_of_birth: '',
   certification_agency: '',
   certification_level: '',
   total_depth_pb: '',
   static_apnea_pb: '',
-  medical_waiver_signed: false,
-  medical_waiver_date: '',
-  medical_clearance_status: 'unknown',
   medical_notes: '',
   emergency_contact_name: '',
   emergency_contact_phone: '',
@@ -72,8 +83,6 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canRecordMedicalNotes = ['owner', 'operations_manager', 'hr'].includes(userRole);
-  const canRecordClearance = canRecordMedicalNotes;
-  const canRecordWaiver = ['owner', 'operations_manager', 'front_desk_crm', 'hr'].includes(userRole);
 
   const update = <Key extends keyof RegistrationFormState>(key: Key, value: RegistrationFormState[Key]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -88,21 +97,23 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         email: form.email.trim(),
-        phone: form.phone.trim() || undefined,
         whatsapp: form.whatsapp.trim() || undefined,
         arrival_date: form.arrival_date || undefined,
         departure_date: form.departure_date || undefined,
         needs_accommodation: form.needs_accommodation ? 1 : 0,
         needs_airport_transfer: form.needs_airport_transfer ? 1 : 0,
+        flight_number: form.flight_number.trim() || undefined,
+        airline_name: form.airline_name.trim() || undefined,
+        flight_arrival_at: form.flight_arrival_at || undefined,
+        transportation_requirements: form.transportation_requirements.trim() || undefined,
+        hotel_name: form.hotel_name.trim() || undefined,
+        assigned_driver: form.assigned_driver.trim() || undefined,
         nationality: form.nationality.trim() || undefined,
-        date_of_birth: form.date_of_birth || undefined,
+        age: form.age ? Number(form.age) : undefined,
         certification_agency: form.certification_agency.trim() || 'None',
         certification_level: form.certification_level.trim() || 'Beginner',
         total_depth_pb: form.total_depth_pb ? Number(form.total_depth_pb) : 0,
         static_apnea_pb: form.static_apnea_pb.trim() || undefined,
-        medical_waiver_signed: form.medical_waiver_signed,
-        medical_waiver_date: form.medical_waiver_signed ? form.medical_waiver_date : undefined,
-        ...(canRecordClearance ? { medical_clearance_status: form.medical_clearance_status } : {}),
         ...(canRecordMedicalNotes ? { medical_notes: form.medical_notes.trim() || undefined } : {}),
         emergency_contact_name: form.emergency_contact_name.trim() || undefined,
         emergency_contact_phone: form.emergency_contact_phone.trim() || undefined,
@@ -137,7 +148,7 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">{error}</p>}
 
       <form onSubmit={handleSubmit} className="space-y-5">
-        <section aria-labelledby="registration-personal-heading" className="space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section aria-labelledby="registration-personal-heading" className="erp-card space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div>
             <h2 id="registration-personal-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Personal details</h2>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Use the student’s preferred name and contact details.</p>
@@ -153,69 +164,89 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
             </div>
             <div>
               <label htmlFor="registration-status" className={labelClass}>Student status *</label>
-              <select id="registration-status" value={form.status} onChange={(event) => update('status', event.target.value as RegistrationFormState['status'])} className={inputClass}>
+              <ErpSelect id="registration-status" value={form.status} onChange={(event) => update('status', event.target.value as RegistrationFormState['status'])} className={inputClass}>
                 <option value="lead">Lead</option>
                 <option value="inquiry">Inquiry</option>
                 <option value="active">Active</option>
                 <option value="certified">Certified</option>
                 <option value="inactive">Inactive</option>
-              </select>
+              </ErpSelect>
             </div>
             <div>
               <label htmlFor="registration-email" className={labelClass}>Email address *</label>
               <input id="registration-email" type="email" autoComplete="email" required maxLength={254} value={form.email} onChange={(event) => update('email', event.target.value)} className={inputClass} />
             </div>
             <div>
-              <label htmlFor="registration-phone" className={labelClass}>Phone number</label>
-              <input id="registration-phone" type="tel" autoComplete="tel" maxLength={60} value={form.phone} onChange={(event) => update('phone', event.target.value)} className={inputClass} />
+              <label htmlFor="registration-whatsapp" className={labelClass}>WhatsApp number</label>
+              <PhoneNumberInput id="registration-whatsapp" aria-label="WhatsApp number" autoComplete="tel" placeholder="100 000 0000" value={form.whatsapp} onChange={(value) => update('whatsapp', value)} className="w-full" />
             </div>
             <div>
               <label htmlFor="registration-nationality" className={labelClass}>Nationality</label>
               <input id="registration-nationality" autoComplete="country-name" maxLength={80} value={form.nationality} onChange={(event) => update('nationality', event.target.value)} className={inputClass} />
             </div>
             <div>
-              <label htmlFor="registration-date-of-birth" className={labelClass}>Date of birth</label>
-              <input id="registration-date-of-birth" type="date" max={new Date().toISOString().slice(0, 10)} value={form.date_of_birth} onChange={(event) => update('date_of_birth', event.target.value)} className={inputClass} />
+              <label htmlFor="registration-age" className={labelClass}>Age</label>
+              <input id="registration-age" type="number" min="1" max="120" step="1" inputMode="numeric" value={form.age} onChange={(event) => update('age', event.target.value)} className={inputClass} />
             </div>
             <div>
               <label htmlFor="registration-source" className={labelClass}>How did they find us?</label>
-              <select id="registration-source" value={form.source_channel} onChange={(event) => update('source_channel', event.target.value as RegistrationFormState['source_channel'])} className={inputClass}>
+              <ErpSelect id="registration-source" value={form.source_channel} onChange={(event) => update('source_channel', event.target.value as RegistrationFormState['source_channel'])} className={inputClass}>
                 {['Website', 'Instagram', 'WhatsApp', 'Walk-in', 'Referral'].map((source) => <option key={source} value={source}>{source}</option>)}
-              </select>
+              </ErpSelect>
             </div>
           </div>
         </section>
 
-        <section aria-labelledby="registration-stay-heading" className="space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section aria-labelledby="registration-stay-heading" className="erp-card space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div>
             <h2 id="registration-stay-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Trip &amp; stay</h2>
             <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">Arrival and check-out drive airport transfers, room allocation and the activity plan. Check-out cannot be before arrival.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label htmlFor="registration-whatsapp" className={labelClass}>WhatsApp number</label>
-              <input id="registration-whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={60} placeholder="+20 100 000 0000" value={form.whatsapp} onChange={(event) => update('whatsapp', event.target.value)} className={inputClass} />
-            </div>
-            <div>
               <label htmlFor="registration-arrival" className={labelClass}>Arrival date</label>
-              <input id="registration-arrival" type="date" value={form.arrival_date} onChange={(event) => update('arrival_date', event.target.value)} className={inputClass} />
+              <ErpDateTimePicker id="registration-arrival" type="date" value={form.arrival_date} onChange={(event) => update('arrival_date', event.target.value)} className={inputClass} />
             </div>
             <div>
               <label htmlFor="registration-departure" className={labelClass}>Check-out date</label>
-              <input id="registration-departure" type="date" min={form.arrival_date || undefined} value={form.departure_date} onChange={(event) => update('departure_date', event.target.value)} className={inputClass} />
+              <ErpDateTimePicker id="registration-departure" type="date" min={form.arrival_date || undefined} value={form.departure_date} onChange={(event) => update('departure_date', event.target.value)} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="registration-hotel" className={labelClass}>Hotel name</label>
+              <input id="registration-hotel" maxLength={150} value={form.hotel_name} onChange={(event) => update('hotel_name', event.target.value)} className={inputClass} />
             </div>
             <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
               <input type="checkbox" checked={form.needs_accommodation} onChange={(event) => update('needs_accommodation', event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" />
               Needs accommodation
             </label>
+            <div>
+              <label htmlFor="registration-flight-number" className={labelClass}>Flight number</label>
+              <input id="registration-flight-number" maxLength={50} value={form.flight_number} onChange={(event) => update('flight_number', event.target.value)} className={`${inputClass} font-data`} />
+            </div>
+            <div>
+              <label htmlFor="registration-airline" className={labelClass}>Airline name</label>
+              <input id="registration-airline" maxLength={100} value={form.airline_name} onChange={(event) => update('airline_name', event.target.value)} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="registration-flight-arrival" className={labelClass}>Flight arrival date and time</label>
+              <ErpDateTimePicker id="registration-flight-arrival" type="datetime-local" value={form.flight_arrival_at} onChange={(event) => update('flight_arrival_at', event.target.value)} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="registration-driver" className={labelClass}>Assigned driver</label>
+              <input id="registration-driver" maxLength={150} value={form.assigned_driver} onChange={(event) => update('assigned_driver', event.target.value)} className={inputClass} />
+            </div>
             <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
               <input type="checkbox" checked={form.needs_airport_transfer} onChange={(event) => update('needs_airport_transfer', event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" />
-              Airport pickup
+              Airport pickup required
             </label>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label htmlFor="registration-transportation" className={labelClass}>Transportation requirements</label>
+              <textarea id="registration-transportation" rows={3} maxLength={1000} placeholder="Pickup location, number of passengers, luggage, child seat or other instructions" value={form.transportation_requirements} onChange={(event) => update('transportation_requirements', event.target.value)} className={`${inputClass} py-2`} />
+            </div>
           </div>
         </section>
 
-        <section aria-labelledby="registration-diving-heading" className="space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section aria-labelledby="registration-diving-heading" className="erp-card space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div>
             <h2 id="registration-diving-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Freediving profile</h2>
             <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Prior certifications and personal bests help staff recommend the right session.</p>
@@ -240,36 +271,12 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
           </div>
         </section>
 
-        <section aria-labelledby="registration-safety-heading" className="space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section aria-labelledby="registration-safety-heading" className="erp-card space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div>
-            <h2 id="registration-safety-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Safety and emergency information</h2>
-            <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">Waiver and medical information is access-controlled. A signed waiver must include its signature date.</p>
+            <h2 id="registration-safety-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Emergency information</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">Record emergency and insurance details. Waiver and clearance status are managed later from the customer record.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            {canRecordWaiver && (
-              <div className="space-y-3">
-                <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
-                  <input type="checkbox" checked={form.medical_waiver_signed} onChange={(event) => update('medical_waiver_signed', event.target.checked)} className="h-4 w-4 rounded border-slate-300 text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" />
-                  Signed waiver is already on file
-                </label>
-                {form.medical_waiver_signed && (
-                  <div>
-                    <label htmlFor="registration-waiver-date" className={labelClass}>Waiver signature date *</label>
-                    <input id="registration-waiver-date" type="date" required max={new Date().toISOString().slice(0, 10)} value={form.medical_waiver_date} onChange={(event) => update('medical_waiver_date', event.target.value)} className={inputClass} />
-                  </div>
-                )}
-              </div>
-            )}
-            {canRecordClearance && (
-              <div>
-                <label htmlFor="registration-clearance" className={labelClass}>Medical clearance</label>
-                <select id="registration-clearance" value={form.medical_clearance_status} onChange={(event) => update('medical_clearance_status', event.target.value as RegistrationFormState['medical_clearance_status'])} className={inputClass}>
-                  <option value="unknown">Unknown / not reviewed</option>
-                  <option value="cleared">Cleared</option>
-                  <option value="physician_approved">Physician approved</option>
-                </select>
-              </div>
-            )}
             {canRecordMedicalNotes && (
               <div className="sm:col-span-2">
                 <label htmlFor="registration-medical-notes" className={labelClass}>Restricted medical notes</label>
@@ -282,7 +289,7 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
             </div>
             <div>
               <label htmlFor="registration-emergency-phone" className={labelClass}>Emergency contact phone</label>
-              <input id="registration-emergency-phone" type="tel" maxLength={60} value={form.emergency_contact_phone} onChange={(event) => update('emergency_contact_phone', event.target.value)} className={inputClass} />
+              <PhoneNumberInput id="registration-emergency-phone" aria-label="Emergency contact phone" value={form.emergency_contact_phone} onChange={(value) => update('emergency_contact_phone', value)} className="w-full" />
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="registration-insurance" className={labelClass}>Insurance details</label>
@@ -291,12 +298,12 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
           </div>
         </section>
 
-        <section aria-labelledby="registration-notes-heading" className="space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section aria-labelledby="registration-notes-heading" className="erp-card space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div>
-            <h2 id="registration-notes-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Staff notes</h2>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">Keep general preferences and follow-up context here; do not enter restricted medical information.</p>
+            <h2 id="registration-notes-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Comments</h2>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">These comments appear in the Customers sheet and remain editable in the customer record.</p>
           </div>
-          <textarea aria-label="General student notes" rows={4} maxLength={4000} value={form.notes} onChange={(event) => update('notes', event.target.value)} className={`${inputClass} py-2`} />
+          <textarea aria-label="Customer comments" rows={4} maxLength={4000} value={form.notes} onChange={(event) => update('notes', event.target.value)} className={`${inputClass} py-2`} />
         </section>
 
         <div className="flex flex-col-reverse gap-3 border-t border-[#E8EEF7] pt-5 dark:border-slate-800 sm:flex-row sm:justify-end">

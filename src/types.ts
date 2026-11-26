@@ -35,14 +35,23 @@ export interface Student {
   email: string;
   phone?: string;
   whatsapp?: string;
+  whatsapp_status?: 'available' | 'not_available' | 'confirm_later' | 'contacted';
+  transfer_status?: 'required' | 'not_required' | 'confirm_later' | 'arranged';
   arrival_date?: string;
   departure_date?: string;
   needs_accommodation?: number;
   needs_airport_transfer?: number;
+  flight_number?: string;
+  airline_name?: string;
+  flight_arrival_at?: string;
+  transportation_requirements?: string;
+  hotel_name?: string;
+  assigned_driver?: string;
   activities?: StudentActivity[];
   paid_total_eur?: number;
   deposit_paid_eur?: number;
   nationality?: string;
+  age?: number;
   date_of_birth?: string;
   certification_agency?: string;
   certification_level?: string;
@@ -225,6 +234,7 @@ export interface InvoiceItem {
   remaining_amount?: number;
   check_in_date?: string | null;
   check_out_date?: string | null;
+  service_start_date?: string | null;
 }
 
 export interface InvoiceUpdateInput {
@@ -239,6 +249,7 @@ export interface InvoiceUpdateInput {
     unit_price: number;
     check_in_date?: string;
     check_out_date?: string;
+    service_start_date?: string | null;
   }>;
 }
 

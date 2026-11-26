@@ -62,11 +62,7 @@ export const ReferenceSidebar: React.FC<ReferenceSidebarProps> = ({
 
   // Keep the six requested daily work areas at the top; less frequent modules remain grouped below.
   const primaryNavItems = [
-    {
-      id: 'dashboard' as NavTab,
-      label: 'Daily Dashboard',
-      icon: BarChart3,
-    },
+    { id: 'students_crm' as NavTab, label: 'Customers', icon: Users },
     {
       id: 'finance' as NavTab,
       label: 'Daily Finance',
@@ -74,8 +70,13 @@ export const ReferenceSidebar: React.FC<ReferenceSidebarProps> = ({
       locked: !canAccessCustomerRequests,
       lockReason: 'Owner, Finance & Front Desk only',
     },
+    {
+      id: 'dashboard' as NavTab,
+      label: 'Daily Dashboard',
+      icon: BarChart3,
+    },
     { id: 'calendar' as NavTab, label: 'Daily Planner', icon: CalendarIcon },
-    { id: 'students_crm' as NavTab, label: 'Customers', icon: Users },
+    { id: 'contacts' as NavTab, label: 'Contacts', icon: UserCheck },
     {
       id: 'pos' as NavTab,
       label: 'Point of Sale',

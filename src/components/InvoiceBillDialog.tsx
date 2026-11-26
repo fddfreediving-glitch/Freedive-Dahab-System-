@@ -1,12 +1,16 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Pencil, Plus, Printer, Receipt, X } from 'lucide-react';
 import { Invoice, InvoiceUpdateInput, Payment, UserRole } from '../types';
 import { BrandMark } from './BrandMark';
 import { downloadCsv } from '../utils/csv';
+import { countAccommodationNights } from '../utils/accommodationPricing';
 
 interface InvoiceBillDialogProps {
   invoice: Invoice;
   requestId?: string;
+  sidePanel?: boolean;
   userRole: UserRole;
   onClose: () => void;
   onSave: (invoiceId: string, changes: InvoiceUpdateInput) => Promise<void>;
@@ -15,7 +19,7 @@ interface InvoiceBillDialogProps {
 }
 
 type InvoiceCategory = NonNullable<NonNullable<Invoice['items']>[number]['category']>;
-type InvoiceDraftItem = InvoiceUpdateInput['items'][number] & { source_item_id?: string };
+type InvoiceDraftItem = InvoiceUpdateInput['items'][number] & { source_item_id?: string; service_start_date?: string | null };
 type InvoiceDraft = Omit<InvoiceUpdateInput, 'items'> & { items: InvoiceDraftItem[] };
 
 const serviceCategories: InvoiceCategory[] = [
@@ -78,8 +82,11 @@ function getInvoiceDraft(invoice: Invoice): InvoiceDraft {
       source_item_id: item.id,
       category: item.category || 'other',
       description: item.description,
-      quantity: item.quantity,
+      quantity: item.category === 'accommodation'
+        ? countAccommodationNights(item.check_in_date || '', item.check_out_date || '') || item.quantity
+        : item.quantity,
       unit_price: item.unit_price,
+      service_start_date: item.service_start_date || '',
       ...(item.category === 'accommodation'
         ? { check_in_date: item.check_in_date || '', check_out_date: item.check_out_date || '' }
         : {}),
@@ -118,11 +125,10 @@ function getBalanceSummary(invoice: Invoice, balance: number, days: number): str
 export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
   invoice,
   requestId,
+  sidePanel = false,
   userRole,
   onClose,
   onSave,
-  onRecordPayment,
-  onAdjustPayment,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canEdit = ['owner', 'finance'].includes(userRole) && invoice.status !== 'cancelled';
@@ -147,15 +153,14 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
       ['Status', invoice.status],
       [],
       ['Line items'],
-      ['Category', 'Description', 'Quantity', 'Unit price', 'Total', 'Paid', 'Remaining'],
+      ['Event start date', 'Category', 'Description', 'Quantity', 'Unit price', 'Line total'],
       ...(invoice.items || []).map((item) => [
+        item.service_start_date || '',
         item.category || 'other',
         item.description,
         item.quantity,
         item.unit_price,
         item.total_price,
-        item.paid_amount ?? 0,
-        item.remaining_amount ?? item.total_price,
       ]),
       [],
       ['Payments'],
@@ -190,12 +195,12 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
   const total = subtotal + taxAmount;
   const displayedTotal = editing ? total : invoice.total_amount;
   const balance = Math.max(0, displayedTotal - invoice.paid_amount);
+  const totalBelowRecordedPayments = editing && Math.round(total * 100) < Math.round(invoice.paid_amount * 100);
   const allocatedPaidAmount = (invoice.items || []).reduce((amount, item) => amount + (item.paid_amount || 0), 0);
   const unallocatedPaymentAmount = Math.max(0, Math.round((invoice.paid_amount - allocatedPaidAmount) * 100) / 100);
   const daysUntilDue = daysUntil(editing ? draft.due_date : invoice.due_date);
   const isOverdue = balance > 0 && daysUntilDue < 0 && invoice.status !== 'cancelled';
   const summary = getBalanceSummary({ ...invoice, total_amount: displayedTotal }, balance, daysUntilDue);
-
   const updateItem = (index: number, patch: Partial<InvoiceUpdateInput['items'][number]>) => {
     setDraft((current) => ({
       ...current,
@@ -237,7 +242,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
       ref={dialogRef}
       aria-labelledby="invoice-bill-title"
       onClose={onClose}
-      className="invoice-print-dialog m-0 fixed inset-y-0 right-0 max-h-none h-full w-[min(100vw,660px)] overflow-hidden rounded-none border border-slate-300 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/70 sm:rounded-l-2xl"
+      className={`invoice-print-dialog m-0 fixed ${sidePanel ? 'inset-y-0 left-auto right-0 h-full w-full max-w-none sm:w-[min(900px,88vw)]' : 'inset-0 h-full w-full max-w-none'} max-h-none overflow-hidden rounded-none border-0 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/70`}
     >
       <form id="invoice-bill-form" onSubmit={handleSave} className="flex h-full flex-col">
         <div className="invoice-print-actions sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#f7f9fc] px-4 py-3 sm:px-7">
@@ -256,7 +261,35 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
               <Printer className="h-4 w-4" aria-hidden="true" />
               Print invoice
             </button>
-            {editing ? (
+            <button
+              type="button"
+              onClick={exportInvoiceCsv}
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export CSV
+            </button>
+            {canEdit && (editing ? (
+              <button
+                type="button"
+                disabled
+                aria-live="polite"
+                className="inline-flex min-h-10 min-w-[132px] items-center justify-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 text-xs font-semibold text-blue-800 disabled:opacity-100"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Editing invoice
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={beginEditing}
+                className="inline-flex min-h-10 min-w-[132px] items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Edit invoice
+              </button>
+            ))}
+            {editing && (
               <>
                 <button
                   type="button"
@@ -269,46 +302,25 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                 <button
                   type="submit"
                   form="invoice-bill-form"
-                  disabled={saving || draft.items.length === 0 || !Number.isFinite(total) || total < invoice.paid_amount}
+                  disabled={saving || draft.items.length === 0 || !Number.isFinite(total) || totalBelowRecordedPayments}
                   className="min-h-10 rounded-lg bg-[#3069C4] px-4 text-xs font-semibold text-white hover:bg-[#2459ad] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
                 >
                   {saving ? 'Saving…' : 'Save changes'}
                 </button>
               </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={exportInvoiceCsv}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Export CSV
-                </button>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={beginEditing}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                    Edit invoice
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label="Close invoice"
-                  onClick={() => dialogRef.current?.close()}
-                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </>
             )}
+            <button
+              type="button"
+              aria-label="Close invoice"
+              onClick={() => dialogRef.current?.close()}
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        <div className="invoice-print-scroll min-h-0 overflow-y-auto">
+        <div className="invoice-print-scroll min-h-0 flex-1 overflow-y-auto">
           <article className="invoice-print-document mx-auto max-w-[880px] space-y-8 px-5 py-7 sm:px-10 sm:py-10">
             <header className="flex flex-col justify-between gap-6 border-b border-slate-200 pb-6 sm:flex-row sm:items-start">
               <div className="flex items-start gap-3">
@@ -330,7 +342,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                     {isOverdue ? 'Overdue' : balance <= 0 ? 'Paid' : invoice.status.replace('_', ' ')}
                   </span>
                 </div>
-                <p className="mt-1 font-mono text-sm font-semibold text-slate-700">{invoice.invoice_number}</p>
+                <p className="mt-1 text-sm font-semibold text-slate-700 [font-family:Arial,sans-serif]">{invoice.invoice_number}</p>
                 {(invoice.customer_request_number || requestId) && (
                   <p className="mt-1 text-xs text-slate-500">Order {invoice.customer_request_number || requestId}</p>
                 )}
@@ -355,7 +367,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                 <dt className="text-slate-500">Due</dt>
                 <dd className="text-right font-medium text-slate-800">
                   {editing ? (
-                    <input
+                    <ErpDateTimePicker
                       aria-label="Due date"
                       required
                       type="date"
@@ -373,7 +385,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
             {editing && (
               <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-3 text-sm">
                 <label htmlFor="invoice-issue-date" className="font-medium text-slate-700">Invoice date</label>
-                <input
+                <ErpDateTimePicker
                   id="invoice-issue-date"
                   required
                   type="date"
@@ -416,30 +428,36 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                 )}
               </div>
               <div className="overflow-x-auto border-y border-slate-200">
-                <table className={`w-full ${editing ? 'min-w-[700px]' : 'min-w-[620px]'} border-collapse text-left text-sm`}>
+                <table className="w-full min-w-[520px] border-collapse text-left text-sm">
                   <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500">
                     <tr>
+                      <th scope="col" className="w-32 py-3 pr-3">Event start date</th>
                       <th scope="col" className="py-3 pr-4">Description</th>
                       <th scope="col" className="w-16 px-2 py-3 text-right">Qty</th>
-                      <th scope="col" className="w-28 px-2 py-3 text-right">Original unit price</th>
-                      <th scope="col" className="w-28 px-2 py-3 text-right">Amount paid</th>
-                      <th scope="col" className="w-32 py-3 pl-2 text-right">Amount remaining</th>
+                      <th scope="col" className="w-32 px-2 py-3 text-right">{editing ? 'Unit price' : 'Line total'}</th>
                       {editing && <th scope="col" className="w-20 py-3 pl-3 text-right"><span className="sr-only">Actions</span></th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {draft.items.map((item, index) => {
-                      const savedItem = invoice.items?.find((candidate) => candidate.id === item.source_item_id)
-                        || (!editing ? invoice.items?.[index] : undefined);
-                      const amountPaid = savedItem?.paid_amount;
-                      const amountRemaining = savedItem?.remaining_amount;
                       return (
                       <tr key={item.source_item_id || `service-${index}`} className="align-top">
+                        <td className="py-4 pr-3 text-sm text-slate-700">
+                          {editing ? (
+                            <ErpDateTimePicker
+                              aria-label={`Event start date for ${item.description || `service ${index + 1}`}`}
+                              type="date"
+                              value={item.service_start_date || ''}
+                              onChange={(event) => updateItem(index, { service_start_date: event.target.value || null })}
+                              className="min-h-10 w-full rounded-md border border-slate-300 px-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3069C4]"
+                            />
+                          ) : item.service_start_date ? formatInvoiceDate(item.service_start_date) : '—'}
+                        </td>
                         <td className="py-4 pr-4">
                           {editing ? (
                             <div className="grid gap-2 sm:grid-cols-[140px_minmax(180px,1fr)]">
                               <label className="sr-only" htmlFor={`bill-category-${index}`}>Service category</label>
-                              <select
+                              <ErpSelect
                                 id={`bill-category-${index}`}
                                 value={item.category}
                                 onChange={(event) => {
@@ -457,7 +475,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                                 className="min-h-10 rounded-md border border-slate-300 bg-white px-2 text-xs capitalize focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3069C4]"
                               >
                                 {serviceCategories.map((category) => <option key={category} value={category}>{serviceCategoryLabels[category]}</option>)}
-                              </select>
+                              </ErpSelect>
                               {(() => {
                                 const category = item.category || 'other';
                                 const options = serviceOptions[category];
@@ -466,7 +484,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                                 return (
                                   <div className="min-w-0 space-y-2">
                                     <label className="sr-only" htmlFor={`bill-description-${index}`}>Product or service</label>
-                                    <select
+                                    <ErpSelect
                                       id={`bill-description-${index}`}
                                       value={descriptionSelection}
                                       onChange={(event) => updateItem(index, {
@@ -476,7 +494,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                                     >
                                       {options.map((option) => <option key={option} value={option}>{option}</option>)}
                                       <option value={CUSTOM_DESCRIPTION}>Other — enter a description</option>
-                                    </select>
+                                    </ErpSelect>
                                     {descriptionSelection === CUSTOM_DESCRIPTION && (
                                       <>
                                         <label className="sr-only" htmlFor={`bill-description-custom-${index}`}>Custom product or service description</label>
@@ -497,7 +515,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                                 <div className="sm:col-span-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                                   <div>
                                     <label className="sr-only" htmlFor={`bill-check-in-${index}`}>Check-in date</label>
-                                    <input
+                                    <ErpDateTimePicker
                                       id={`bill-check-in-${index}`}
                                       required
                                       type="date"
@@ -514,7 +532,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                                   </div>
                                   <div>
                                     <label className="sr-only" htmlFor={`bill-check-out-${index}`}>Check-out date</label>
-                                    <input
+                                    <ErpDateTimePicker
                                       id={`bill-check-out-${index}`}
                                       required
                                       type="date"
@@ -558,7 +576,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                               onChange={(event) => updateItem(index, { quantity: Number(event.target.value) })}
                               className="min-h-10 w-20 rounded-md border border-slate-300 px-2 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3069C4]"
                             />
-                          ) : item.quantity}
+                          ) : item.category === 'accommodation' ? `${item.quantity} ${item.quantity === 1 ? 'night' : 'nights'}` : item.quantity}
                         </td>
                         <td className="px-3 py-4 text-right tabular-nums text-slate-700">
                           {editing ? (
@@ -573,13 +591,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                               onChange={(event) => updateItem(index, { unit_price: Number(event.target.value) })}
                               className="min-h-10 w-28 rounded-md border border-slate-300 px-2 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3069C4]"
                             />
-                          ) : currencyAmount(invoice.currency, item.unit_price)}
-                        </td>
-                        <td className="px-3 py-4 text-right tabular-nums text-slate-700">
-                          {typeof amountPaid === 'number' ? currencyAmount(invoice.currency, amountPaid) : '—'}
-                        </td>
-                        <td className="py-4 pl-3 text-right font-medium tabular-nums text-slate-900">
-                          {typeof amountRemaining === 'number' ? currencyAmount(invoice.currency, amountRemaining) : '—'}
+                          ) : currencyAmount(invoice.currency, item.quantity * item.unit_price)}
                         </td>
                         {editing && (
                           <td className="py-4 pl-3 text-right">
@@ -598,7 +610,7 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                       );
                     })}
                     {draft.items.length === 0 && (
-                      <tr><td colSpan={editing ? 6 : 5} className="py-8 text-center text-sm text-slate-500">Add a service or product to this invoice.</td></tr>
+                      <tr><td colSpan={editing ? 5 : 4} className="py-8 text-center text-sm text-slate-500">Add a service or product to this invoice.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -610,56 +622,85 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
               )}
             </section>
 
-            <div className="grid gap-8 border-b border-slate-200 pb-7 sm:grid-cols-[minmax(0,1fr)_300px]">
-              <section aria-labelledby="invoice-payment-instructions-heading">
-                <h2 id="invoice-payment-instructions-heading" className="text-sm font-semibold text-slate-900">How to pay</h2>
-                <p className="mt-2 max-w-[58ch] text-sm leading-6 text-slate-600">
-                  Choose a payment method accepted by the center and use <span className="font-mono font-medium text-slate-800">{invoice.invoice_number}</span> as the reference. Installments are recorded against this invoice.
-                </p>
-                <p className="mt-3 text-xs text-slate-500">Cash · Bank transfer · Card terminal · InstaPay Egypt</p>
-              </section>
-              <section aria-label="Invoice totals" className="space-y-3 text-sm">
-                <div className="flex justify-between gap-4 text-slate-600">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, editing ? subtotal : invoice.subtotal)}</span>
+            <div className="border-b border-slate-200 pb-7">
+              <section aria-label="Invoice totals" className="ml-auto max-w-[420px] space-y-3 text-sm">
+                <div className="invoice-total-lines space-y-3">
+                  <div className="flex justify-between gap-4 text-slate-600">
+                    <span>Subtotal</span>
+                    <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, editing ? subtotal : invoice.subtotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 text-slate-600">
+                    {editing ? (
+                      <label htmlFor="bill-tax-rate">Sales tax</label>
+                    ) : <span>Sales tax ({invoice.tax_rate}%)</span>}
+                    {editing ? (
+                      <span className="flex items-center gap-2">
+                        <input
+                          id="bill-tax-rate"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={draft.tax_rate}
+                          onChange={(event) => setDraft({ ...draft, tax_rate: Number(event.target.value) })}
+                          className="min-h-9 w-20 rounded-md border border-slate-300 px-2 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3069C4]"
+                        />
+                        <span>%</span>
+                        <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, taxAmount)}</span>
+                      </span>
+                    ) : <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, invoice.tax_amount)}</span>}
+                  </div>
+                  <div className="flex justify-between gap-4 border-t border-slate-200 pt-3 font-semibold text-slate-900">
+                    <span>Total</span>
+                    <span className="tabular-nums">{currencyAmount(invoice.currency, editing ? total : invoice.total_amount)}</span>
+                  </div>
+                  <div className="flex justify-between gap-4 text-slate-600">
+                    <span>Customer paid to date</span>
+                    <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, invoice.paid_amount)}</span>
+                  </div>
+                  <div className="flex justify-between gap-4 border-t border-slate-200 pt-3 text-base font-bold text-slate-950">
+                    <span>Amount remaining</span>
+                    <span className="tabular-nums">{currencyAmount(invoice.currency, editing ? Math.max(0, total - invoice.paid_amount) : balance)}</span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between gap-4 text-slate-600">
-                  {editing ? (
-                    <label htmlFor="bill-tax-rate">Sales tax</label>
-                  ) : <span>Sales tax ({invoice.tax_rate}%)</span>}
-                  {editing ? (
-                    <span className="flex items-center gap-2">
-                      <input
-                        id="bill-tax-rate"
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.01"
-                        value={draft.tax_rate}
-                        onChange={(event) => setDraft({ ...draft, tax_rate: Number(event.target.value) })}
-                        className="min-h-9 w-20 rounded-md border border-slate-300 px-2 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3069C4]"
-                      />
-                      <span>%</span>
-                      <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, taxAmount)}</span>
-                    </span>
-                  ) : <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, invoice.tax_amount)}</span>}
-                </div>
-                <div className="flex justify-between gap-4 border-t border-slate-200 pt-3 font-semibold text-slate-900">
-                  <span>Total</span>
-                  <span className="tabular-nums">{currencyAmount(invoice.currency, editing ? total : invoice.total_amount)}</span>
-                </div>
-                <div className="flex justify-between gap-4 text-slate-600">
-                  <span>Customer paid to date</span>
-                  <span className="tabular-nums text-slate-900">{currencyAmount(invoice.currency, invoice.paid_amount)}</span>
-                </div>
-                <div className="flex justify-between gap-4 border-t border-slate-200 pt-3 text-base font-bold text-slate-950">
-                  <span>Amount remaining</span>
-                  <span className="tabular-nums">{currencyAmount(invoice.currency, editing ? Math.max(0, total - invoice.paid_amount) : balance)}</span>
+                <div className="border-t border-slate-200 pt-3 text-slate-600">
+                  <span className="font-medium text-slate-700">Payment history</span>
+                  {invoice.payments?.length ? (
+                    <ul className="mt-2 divide-y divide-slate-100" aria-label="Payment history">
+                      {invoice.payments
+                        .slice()
+                        .sort((a, b) => a.payment_date.localeCompare(b.payment_date))
+                        .map((payment) => {
+                          const invoiceCredit = payment.invoice_amount_cents != null
+                            ? payment.invoice_amount_cents / 100
+                            : payment.currency === invoice.currency ? payment.amount : null;
+                          return (
+                          <li key={payment.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-xs tabular-nums text-slate-700">
+                            <div>
+                              <time dateTime={payment.payment_date.slice(0, 10)} className="font-medium">{formatInvoiceDate(payment.payment_date.slice(0, 10))}</time>
+                              <p className="mt-0.5 text-[11px] text-slate-500">{payment.payment_method}{payment.payment_account && payment.payment_account !== payment.payment_method ? ` · ${payment.payment_account}` : ''}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-semibold text-slate-900">{currencyAmount(payment.currency, payment.amount)}</p>
+                              {payment.currency !== invoice.currency && invoiceCredit !== null && <p className="text-[11px] text-slate-500">Credited: {currencyAmount(invoice.currency, invoiceCredit)}</p>}
+                            </div>
+                          </li>
+                        );})}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-sm text-slate-500">No payments recorded</p>
+                  )}
                 </div>
               </section>
             </div>
 
-            <div className="grid gap-7 sm:grid-cols-2">
+            {totalBelowRecordedPayments && (
+              <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                The invoice total cannot be lower than payments already recorded ({currencyAmount(invoice.currency, invoice.paid_amount)}). Adjustments to recorded payments must be made from the payment record.
+              </p>
+            )}
+
+            <div className="grid gap-7">
               <section aria-labelledby="invoice-notes-heading">
                 <h2 id="invoice-notes-heading" className="text-sm font-semibold text-slate-900">Notes</h2>
                 {editing ? (
@@ -677,93 +718,12 @@ export const InvoiceBillDialog: React.FC<InvoiceBillDialogProps> = ({
                   </p>
                 )}
               </section>
-              <section aria-labelledby="invoice-payments-heading">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="invoice-payments-heading" className="text-sm font-semibold text-slate-900">Payments received</h2>
-                  {balance > 0 && !editing && (
-                    <button
-                      type="button"
-                      onClick={() => onRecordPayment(invoice, requestId)}
-                      className="min-h-9 rounded-md bg-[#3069C4] px-3 text-xs font-semibold text-white hover:bg-[#2459ad] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3069C4]"
-                    >
-                      Record payment
-                    </button>
-                  )}
-                </div>
-                {invoice.payments?.length ? (
-                  <div className="mt-3 overflow-x-auto">
-                    <table className="w-full min-w-[760px] border-y border-slate-200 text-left text-sm">
-                      <thead className="border-b border-slate-200 text-xs font-semibold text-slate-500">
-                        <tr>
-                          <th scope="col" className="py-2 pr-3">Payment date</th>
-                          <th scope="col" className="py-2 px-3">Payment details</th>
-                          <th scope="col" className="py-2 px-3">Recorded by</th>
-                          <th scope="col" className="py-2 pl-3 text-right">Amount paid</th>
-                          <th scope="col" className="py-2 pl-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {invoice.payments.map((payment) => (
-                          <tr key={payment.id}>
-                            <td className="py-3 pr-3 text-slate-600">{formatInvoiceDate(payment.payment_date)}</td>
-                            <td className="py-3 px-3 text-slate-600">
-                              <span>{payment.payment_method}{payment.payment_account ? ` · ${payment.payment_account}` : ''}</span>
-                              {(payment.notes || payment.reference_number) && (
-                                <span className="mt-1 block text-xs text-slate-500">
-                                  {[payment.notes, payment.reference_number].filter(Boolean).join(' · ')}
-                                </span>
-                              )}
-                              {payment.allocations?.map((allocation) => (
-                                <span key={allocation.id} className="mt-1 block text-xs text-slate-500">
-                                  {allocation.service_label} for {[allocation.beneficiary_first_name, allocation.beneficiary_last_name].filter(Boolean).join(' ') || 'customer'} · {currencyAmount(invoice.currency, allocation.amount_cents / 100)}
-                                </span>
-                              ))}
-                              {payment.adjustments?.map((adjustment) => (
-                                <span key={adjustment.id} className="mt-1 block text-xs text-rose-700">
-                                  {adjustment.adjustment_date} · {adjustment.adjustment_type} ({adjustment.direction}) · {currencyAmount(invoice.currency, adjustment.amount_cents / 100)}
-                                  {typeof adjustment.cash_amount_cents === 'number' && adjustment.cash_amount_cents !== adjustment.amount_cents
-                                    ? ` (${currencyAmount(payment.currency, adjustment.cash_amount_cents / 100)} cash)`
-                                    : ''}
-                                  {' · '}{adjustment.reason} · {adjustment.recorded_by_name || 'Staff'}
-                                </span>
-                              ))}
-                            </td>
-                            <td className="py-3 px-3 text-slate-600">{payment.recorded_by_name || '—'}</td>
-                            <td className="py-3 pl-3 text-right font-medium tabular-nums text-slate-900">
-                              {currencyAmount(payment.currency, payment.amount)}
-                              {typeof payment.invoice_amount_cents === 'number' && payment.currency !== invoice.currency && (
-                                <span className="mt-1 block text-xs text-slate-500">
-                                  Bill credit: {currencyAmount(invoice.currency, payment.invoice_amount_cents / 100)}
-                                </span>
-                              )}
-                              {typeof payment.eur_amount_cents === 'number' && invoice.currency !== 'EUR' && (
-                                <span className="mt-1 block text-xs text-slate-500">
-                                  EUR equivalent: {currencyAmount('EUR', payment.eur_amount_cents / 100)}
-                                </span>
-                              )}
-                              {typeof payment.net_amount === 'number' && payment.net_amount !== payment.amount && (
-                                <span className="mt-1 block text-xs text-slate-500">Net: {currencyAmount(payment.currency, payment.net_amount)}</span>
-                              )}
-                            </td>
-                            <td className="py-3 pl-3 text-right">
-                              {canEdit && !editing && <button type="button" onClick={() => onAdjustPayment(payment, invoice)} className="min-h-8 rounded-md border border-rose-300 px-2 text-xs font-semibold text-rose-800 hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3069C4]">Refund / correct</button>}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="mt-3 text-sm text-slate-500">No payments have been recorded for this invoice.</p>
-                )}
-              </section>
             </div>
 
             {error && <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
 
             <footer className="border-t border-slate-200 pt-4 text-xs text-slate-500">
               <p className="font-medium text-slate-700">Freedive Dahab · Dahab, Egypt</p>
-              <p className="mt-1">Please include the invoice number when making or asking about a payment.</p>
             </footer>
           </article>
         </div>

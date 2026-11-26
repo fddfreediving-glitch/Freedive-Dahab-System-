@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getFinanceAccountActivity, getFinancePeriodSummary, getInvoiceServiceMix } from '../src/utils/financeAnalytics.ts';
+import { getFinanceCounterpartyActivity, getFinancePeriodSummary, getInvoiceServiceMix } from '../src/utils/financeAnalytics.ts';
 import type { InvoiceItem } from '../src/types';
 
 test('finance period summary groups only in-range payments and non-rejected expenses in one currency', () => {
@@ -131,31 +131,46 @@ test('invoice service mix groups issued line totals by five service families', (
   );
 });
 
-test('finance account activity separates payment accounts and methods within currency and date range', () => {
-  const invoices = [{
-    currency: 'EUR',
-    status: 'paid' as const,
-    total_amount: 180,
-    paid_amount: 180,
-    due_date: '2026-11-10',
-    payments: [
-      { currency: 'EUR', payment_date: '2026-11-10', amount: 100, payment_account: 'Front desk', payment_method: 'Cash EUR', adjustments: [{ direction: 'debit' as const, amount: 20, adjustment_date: '2026-11-10', payment_account: 'Front desk', payment_method: 'Cash EUR' }] },
-      { currency: 'EUR', payment_date: '2026-11-10', amount: 40, payment_account: 'Bank', payment_method: 'Bank Transfer' },
-      { currency: 'USD', payment_date: '2026-11-10', amount: 500, payment_account: 'Bank', payment_method: 'Bank Transfer' },
-      { currency: 'EUR', payment_date: '2026-11-01', amount: 25, payment_account: 'Front desk', payment_method: 'Cash EUR' },
-    ],
-  }];
+test('finance counterparty activity separates customers and suppliers by payment method', () => {
+  const invoices = [
+    {
+      currency: 'EUR',
+      status: 'paid' as const,
+      total_amount: 140,
+      paid_amount: 140,
+      due_date: '2026-11-10',
+      first_name: 'Ahmed',
+      last_name: 'Mansour',
+      payments: [
+        { currency: 'EUR', payment_date: '2026-11-10', amount: 100, payment_method: 'Cash EUR', adjustments: [{ direction: 'debit' as const, amount: 20, adjustment_date: '2026-11-10', payment_method: 'Cash EUR' }] },
+        { currency: 'USD', payment_date: '2026-11-10', amount: 500, payment_method: 'Bank Transfer' },
+        { currency: 'EUR', payment_date: '2026-11-01', amount: 25, payment_method: 'Cash EUR' },
+      ],
+    },
+    {
+      currency: 'EUR',
+      status: 'paid' as const,
+      total_amount: 40,
+      paid_amount: 40,
+      due_date: '2026-11-10',
+      first_name: 'Sara',
+      last_name: 'Nassar',
+      payments: [{ currency: 'EUR', payment_date: '2026-11-10', amount: 40, payment_method: 'Bank Transfer' }],
+    },
+  ];
   const expenses = [
-    { currency: 'EUR', status: 'approved' as const, expense_date: '2026-11-10', amount: 15, payment_account: 'Front desk', payment_method: 'Cash EUR' },
-    { currency: 'EUR', status: 'approved' as const, expense_date: '2026-11-10', amount: 12, payment_account: 'Bank', payment_method: 'Bank Transfer' },
-    { currency: 'EUR', status: 'rejected' as const, expense_date: '2026-11-10', amount: 90, payment_account: 'Bank', payment_method: 'Bank Transfer' },
+    { currency: 'EUR', status: 'approved' as const, expense_date: '2026-11-10', amount: 12, vendor_name: 'Bluewater Supplies', payment_method: 'Bank Transfer' },
+    { currency: 'EUR', status: 'approved' as const, expense_date: '2026-11-10', amount: 15, vendor_name: 'Octopus Service Hub', payment_method: 'Cash EUR' },
+    { currency: 'EUR', status: 'rejected' as const, expense_date: '2026-11-10', amount: 90, vendor_name: 'Rejected Supplier', payment_method: 'Bank Transfer' },
   ];
 
   assert.deepEqual(
-    getFinanceAccountActivity(invoices, expenses, 'EUR', '2026-11-10', '2026-11-10'),
+    getFinanceCounterpartyActivity(invoices, expenses, 'EUR', '2026-11-10', '2026-11-10'),
     [
-      { account: 'Bank', paymentMethod: 'Bank Transfer', income: 40, adjustments: 0, expenses: 12, net: 28 },
-      { account: 'Front desk', paymentMethod: 'Cash EUR', income: 100, adjustments: -20, expenses: 15, net: 65 },
+      { counterparty: 'Ahmed Mansour', paymentMethod: 'Cash EUR', income: 100, adjustments: -20, expenses: 0, net: 80 },
+      { counterparty: 'Bluewater Supplies', paymentMethod: 'Bank Transfer', income: 0, adjustments: 0, expenses: 12, net: -12 },
+      { counterparty: 'Octopus Service Hub', paymentMethod: 'Cash EUR', income: 0, adjustments: 0, expenses: 15, net: -15 },
+      { counterparty: 'Sara Nassar', paymentMethod: 'Bank Transfer', income: 40, adjustments: 0, expenses: 0, net: 40 },
     ],
   );
 });

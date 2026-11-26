@@ -1,3 +1,5 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
 import React, { useState } from 'react';
 import { Equipment, EquipmentCheckout, Student, User, UserRole } from '../types';
 import { Language, translations } from '../i18n';
@@ -164,7 +166,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
       </div>
 
       {/* Search & Filters */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-[#1E293B] p-3 rounded-2xl border border-[#E8EEF7] dark:border-slate-800 shadow-xs">
+      <div className="erp-card flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-[#1E293B] p-3 rounded-2xl border border-[#E8EEF7] dark:border-slate-800 shadow-xs">
         <div className="relative flex-1 w-full">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -176,7 +178,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
           />
         </div>
 
-        <select
+        <ErpSelect
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-[#4C8BF5] w-full sm:w-auto"
@@ -189,7 +191,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
           <option value="lanyards">Safety Lanyards</option>
           <option value="buoys_weights">Buoys & Lines</option>
           <option value="safety_o2">Oxygen & First Aid</option>
-        </select>
+        </ErpSelect>
       </div>
 
       {/* Equipment Grid */}
@@ -349,7 +351,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
             <form onSubmit={handleCheckoutSubmit} className="p-6 space-y-4 text-xs">
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Assigned Diver (Student)</label>
-                <select
+                <ErpSelect
                   value={checkoutData.student_id}
                   onChange={(e) => setCheckoutData({ ...checkoutData, student_id: e.target.value })}
                   className="w-full bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
@@ -360,12 +362,12 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
                       {s.first_name} {s.last_name}
                     </option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
 
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Supervising Instructor</label>
-                <select
+                <ErpSelect
                   value={checkoutData.instructor_id}
                   onChange={(e) => setCheckoutData({ ...checkoutData, instructor_id: e.target.value })}
                   className="w-full bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
@@ -373,12 +375,12 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
                   {instructors.map((i) => (
                     <option key={i.id} value={i.id}>{i.full_name}</option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
 
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Condition at Checkout</label>
-                <select
+                <ErpSelect
                   value={checkoutData.condition_out}
                   onChange={(e) => setCheckoutData({ ...checkoutData, condition_out: e.target.value })}
                   className="w-full bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
@@ -386,12 +388,12 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
                   <option value="new">New</option>
                   <option value="excellent">Excellent</option>
                   <option value="good">Good</option>
-                </select>
+                </ErpSelect>
               </div>
 
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Expected Return Time</label>
-                <input
+                <ErpDateTimePicker
                   type="datetime-local"
                   value={checkoutData.expected_return}
                   onChange={(e) => setCheckoutData({ ...checkoutData, expected_return: e.target.value })}
@@ -443,7 +445,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
             <form onSubmit={handleReturnSubmit} className="p-6 space-y-4 text-xs">
               <div>
                 <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Returned Condition *</label>
-                <select
+                <ErpSelect
                   value={returnData.condition_in}
                   onChange={(e) => setReturnData({ ...returnData, condition_in: e.target.value })}
                   className="w-full bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
@@ -452,7 +454,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
                   <option value="good">Good (Normal wear)</option>
                   <option value="needs_service">Needs Maintenance / Repair</option>
                   <option value="retired">Retired / Damaged</option>
-                </select>
+                </ErpSelect>
               </div>
 
               <div>
@@ -520,7 +522,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Category *</label>
-                  <select
+                  <ErpSelect
                     value={newGear.category}
                     onChange={(e) => setNewGear({ ...newGear, category: e.target.value })}
                     className="w-full bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
@@ -532,7 +534,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
                     <option value="lanyards">Safety Lanyards</option>
                     <option value="buoys_weights">Buoys & Heavy Weights</option>
                     <option value="safety_o2">Oxygen & First Aid</option>
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Brand & Model</label>

@@ -99,7 +99,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
         <Menu className="h-4 w-4" aria-hidden="true" />
       </button>
 
-      <div className="hidden max-w-xl flex-1 sm:block">
+      <div className="hidden min-w-0 max-w-xl flex-1 sm:block">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 rtl:left-auto rtl:right-4" />
           <input
@@ -113,7 +113,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
       </div>
 
       {/* 2. Right Section matching "Hi, Tom" + Avatar in Reference Picture */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3">
         {/* Dahab Conditions Pill */}
         <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 shadow-xs">
           <Waves className="w-3.5 h-3.5 text-[#4C8BF5]" />
@@ -171,7 +171,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
           </button>
 
           {roleMenuOpen && (
-            <div className="absolute right-0 rtl:right-auto rtl:left-0 top-12 w-64 bg-white dark:bg-[#1E293B] rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-2 z-50 animate-in fade-in zoom-in-95">
+            <div className="erp-dropdown-menu absolute right-0 rtl:right-auto rtl:left-0 top-12 w-64 p-2 z-50 animate-in fade-in zoom-in-95">
               <div className="px-3 py-1.5 text-[10px] font-bold uppercase text-slate-400 tracking-wider">
                 Simulate System Role
               </div>
@@ -185,7 +185,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
                         onRoleSwitch(r.role);
                         setRoleMenuOpen(false);
                       }}
-                      className={`w-full text-left rtl:text-right px-3 py-2 rounded-xl text-xs flex items-center justify-between cursor-pointer transition-colors ${
+                      className={`erp-dropdown-item w-full text-left rtl:text-right px-3 py-2 rounded-xl text-xs flex items-center justify-between cursor-pointer transition-colors ${
                         isCurrent
                           ? 'bg-blue-50 dark:bg-blue-950/50 text-[#4C8BF5] font-bold'
                           : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -232,7 +232,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
           </button>
 
           {profileMenuOpen && (
-            <div className="absolute right-0 rtl:right-auto rtl:left-0 top-14 w-56 bg-white dark:bg-[#1E293B] rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-2 z-50">
+            <div className="erp-dropdown-menu absolute right-0 rtl:right-auto rtl:left-0 top-14 w-56 p-2 z-50">
               <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
                 <div className="font-bold text-xs text-slate-900 dark:text-white truncate">
                   {currentUser?.full_name}
@@ -249,7 +249,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
                     onNavigateTab('settings');
                     setProfileMenuOpen(false);
                   }}
-                  className="w-full text-left rtl:text-right px-3 py-2 rounded-xl text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className="erp-dropdown-item w-full text-left rtl:text-right px-3 py-2 rounded-xl text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   Settings & Preferences
                 </button>
@@ -260,7 +260,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
                       onNavigateTab('audit');
                       setProfileMenuOpen(false);
                     }}
-                    className="w-full min-h-9 text-left rtl:text-right px-3 py-2 rounded-xl text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    className="erp-dropdown-item w-full min-h-9 text-left rtl:text-right px-3 py-2 rounded-xl text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     Security Audit Logs
                   </button>
@@ -273,7 +273,7 @@ export const ReferenceNavbar: React.FC<ReferenceNavbarProps> = ({
                     setProfileMenuOpen(false);
                     onLogout();
                   }}
-                  className="w-full text-left rtl:text-right px-3 py-2 rounded-xl text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer font-medium"
+                  className="erp-dropdown-item w-full text-left rtl:text-right px-3 py-2 rounded-xl text-xs text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer font-medium"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>

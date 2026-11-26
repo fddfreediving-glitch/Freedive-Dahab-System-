@@ -1,3 +1,5 @@
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
 import React, { useState } from 'react';
 import { DailyActivity, Student, User, UserRole } from '../types';
 import { Language, translations } from '../i18n';
@@ -132,7 +134,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
 
       {/* Red Sea Environmental Snapshot */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] flex items-center gap-3">
+        <div className="erp-card p-3.5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-slate-800 text-[#4C8BF5] border border-blue-100 dark:border-slate-700">
             <Compass className="w-4 h-4" />
           </div>
@@ -142,7 +144,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] flex items-center gap-3">
+        <div className="erp-card p-3.5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-teal-50 dark:bg-slate-800 text-teal-600 dark:text-teal-400 border border-teal-100 dark:border-slate-700">
             <Waves className="w-4 h-4" />
           </div>
@@ -152,7 +154,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
           </div>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] flex items-center gap-3">
+        <div className="erp-card p-3.5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-slate-700">
             <Shield className="w-4 h-4" />
           </div>
@@ -342,7 +344,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Dahab Dive Location *</label>
-                  <select
+                  <ErpSelect
                     value={newActivity.location}
                     onChange={(e) => setNewActivity({ ...newActivity, location: e.target.value })}
                     className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus:outline-none focus:border-cyan-400"
@@ -353,11 +355,11 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
                     <option value="The Canyon">The Canyon</option>
                     <option value="The Bells">The Bells to Blue Hole</option>
                     <option value="Ras Abu Galum">Ras Abu Galum</option>
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Activity Type</label>
-                  <select
+                  <ErpSelect
                     value={newActivity.activity_type}
                     onChange={(e) => setNewActivity({ ...newActivity, activity_type: e.target.value })}
                     className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus:outline-none focus:border-cyan-400"
@@ -368,14 +370,14 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
                     <option value="safari_blue_hole">Blue Hole Excursion</option>
                     <option value="equalization_workshop">Equalization Clinic</option>
                     <option value="breathing_session">Static & Breathing</option>
-                  </select>
+                  </ErpSelect>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Date *</label>
-                  <input
+                  <ErpDateTimePicker
                     type="date"
                     required
                     value={newActivity.activity_date}
@@ -385,7 +387,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Start Time *</label>
-                  <input
+                  <ErpDateTimePicker
                     type="time"
                     required
                     value={newActivity.start_time}
@@ -395,7 +397,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">End Time *</label>
-                  <input
+                  <ErpDateTimePicker
                     type="time"
                     required
                     value={newActivity.end_time}
@@ -408,7 +410,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Lead Instructor</label>
-                  <select
+                  <ErpSelect
                     value={newActivity.lead_instructor_id}
                     onChange={(e) => setNewActivity({ ...newActivity, lead_instructor_id: e.target.value })}
                     className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus:outline-none focus:border-cyan-400"
@@ -416,7 +418,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
                     {instructors.map((i) => (
                       <option key={i.id} value={i.id}>{i.full_name}</option>
                     ))}
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Safety Diver</label>
@@ -501,7 +503,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
             <form onSubmit={handleParticipantSubmit} className="p-6 space-y-4 text-xs">
               <div>
                 <label className="block text-slate-400 mb-1">Select Diver *</label>
-                <select
+                <ErpSelect
                   required
                   value={participantData.student_id}
                   onChange={(e) => setParticipantData({ ...participantData, student_id: e.target.value })}
@@ -512,13 +514,13 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
                       {s.first_name} {s.last_name} ({s.certification_agency} {s.certification_level})
                     </option>
                   ))}
-                </select>
+                </ErpSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-400 mb-1">Check-in Status</label>
-                  <select
+                  <ErpSelect
                     value={participantData.attendance_status}
                     onChange={(e) => setParticipantData({ ...participantData, attendance_status: e.target.value })}
                     className="w-full bg-[#071322] border border-cyan-900/60 rounded-lg p-2 text-white focus:outline-none focus:border-cyan-400"
@@ -527,7 +529,7 @@ export const DailyOpsView: React.FC<DailyOpsViewProps> = ({
                     <option value="scheduled">Scheduled</option>
                     <option value="completed">Session Completed</option>
                     <option value="no_show">No Show</option>
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label className="block text-slate-400 mb-1">Depth Achieved (m)</label>

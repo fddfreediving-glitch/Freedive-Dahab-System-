@@ -1,3 +1,4 @@
+import { ErpSelect } from './ui/erp-select';
 import React, { useState } from 'react';
 import { ArrowLeft, Archive, Check, Pencil, Plus, X } from 'lucide-react';
 import type {
@@ -141,7 +142,7 @@ export const PosCatalogManager: React.FC<PosCatalogManagerProps> = ({ items, loa
       {(error || loadError) && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">{error || `Catalogue unavailable: ${loadError}`}</p>}
 
       {form ? (
-        <form onSubmit={handleSave} className="space-y-5 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <form onSubmit={handleSave} className="erp-card space-y-5 rounded-2xl border border-[#E8EEF7] bg-white p-4 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-bold text-[#28334E] dark:text-white">{editingId ? 'Edit item' : 'Add product or service'}</h2>
             <button type="button" onClick={() => setForm(null)} aria-label="Cancel item editing" className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:hover:bg-slate-800">
@@ -155,15 +156,15 @@ export const PosCatalogManager: React.FC<PosCatalogManagerProps> = ({ items, loa
             </div>
             <div>
               <label htmlFor="catalog-group" className={fieldLabelClass}>POS section *</label>
-              <select id="catalog-group" value={form.group} onChange={(event) => setForm({ ...form, group: event.target.value as PosCatalogGroup })} className={controlClass}>
+              <ErpSelect id="catalog-group" value={form.group} onChange={(event) => setForm({ ...form, group: event.target.value as PosCatalogGroup })} className={controlClass}>
                 {groups.map((group) => <option key={group} value={group}>{group}</option>)}
-              </select>
+              </ErpSelect>
             </div>
             <div>
               <label htmlFor="catalog-category" className={fieldLabelClass}>Billing category *</label>
-              <select id="catalog-category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value as PosCatalogItemInput['category'] })} className={controlClass}>
+              <ErpSelect id="catalog-category" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value as PosCatalogItemInput['category'] })} className={controlClass}>
                 {categories.map((category) => <option key={category} value={category}>{category.replaceAll('_', ' ')}</option>)}
-              </select>
+              </ErpSelect>
             </div>
             <div>
               <label htmlFor="catalog-price" className={fieldLabelClass}>Unit price</label>
@@ -171,9 +172,9 @@ export const PosCatalogManager: React.FC<PosCatalogManagerProps> = ({ items, loa
             </div>
             <div>
               <label htmlFor="catalog-currency" className={fieldLabelClass}>Price currency</label>
-              <select id="catalog-currency" value={form.price_currency} disabled={!form.price} onChange={(event) => setForm({ ...form, price_currency: event.target.value as PosCatalogCurrency })} className={controlClass}>
+              <ErpSelect id="catalog-currency" value={form.price_currency} disabled={!form.price} onChange={(event) => setForm({ ...form, price_currency: event.target.value as PosCatalogCurrency })} className={controlClass}>
                 {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
-              </select>
+              </ErpSelect>
             </div>
             <div>
               <label htmlFor="catalog-unit" className={fieldLabelClass}>Unit label</label>
@@ -205,7 +206,7 @@ export const PosCatalogManager: React.FC<PosCatalogManagerProps> = ({ items, loa
           </div>
         </form>
       ) : (
-        <section aria-labelledby="catalog-items-heading" className="overflow-hidden rounded-2xl border border-[#E8EEF7] bg-white dark:border-slate-800 dark:bg-[#1E293B]">
+        <section aria-labelledby="catalog-items-heading" className="erp-card overflow-hidden rounded-2xl border border-[#E8EEF7] bg-white dark:border-slate-800 dark:bg-[#1E293B]">
           <div className="flex flex-col gap-3 border-b border-[#E8EEF7] p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div>
               <h2 id="catalog-items-heading" className="text-lg font-bold text-[#28334E] dark:text-white">Products and services</h2>

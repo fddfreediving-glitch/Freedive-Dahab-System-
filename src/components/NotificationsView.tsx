@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Anchor, Bell, CalendarDays, ChevronRight, Package, Users } from 'lucide-react';
 import { NavTab } from './Navigation';
-import { CourseSession, DailyActivity, Equipment, Inquiry } from '../types';
+import { CourseSession, DailyActivity, Equipment, Inquiry, Student } from '../types';
 
 type NotificationKind = 'schedule' | 'crm' | 'stock';
 
@@ -10,6 +10,8 @@ interface NotificationViewProps {
   activities: DailyActivity[];
   equipment: Equipment[];
   inquiries: Inquiry[];
+  students: Student[];
+  arrivalRemindersEnabled: boolean;
   onNavigate: (tab: NavTab) => void;
 }
 
@@ -22,6 +24,7 @@ interface OperationalAlert {
   action: string;
   tab: NavTab;
   urgency: number;
+  dateLabel?: string;
 }
 
 const dateOnly = (value: Date) => {
@@ -39,6 +42,8 @@ export const NotificationsView: React.FC<NotificationViewProps> = ({
   activities,
   equipment,
   inquiries,
+  students,
+  arrivalRemindersEnabled,
   onNavigate,
 }) => {
   const [filter, setFilter] = useState<NotificationKind | 'all'>('all');
@@ -107,6 +112,28 @@ export const NotificationsView: React.FC<NotificationViewProps> = ({
         });
       });
 
+    if (arrivalRemindersEnabled) {
+      const reminderEnd = new Date(`${today}T12:00:00`);
+      reminderEnd.setDate(reminderEnd.getDate() + 3);
+      const reminderEndDate = dateOnly(reminderEnd);
+      students
+        .filter((student) => student.arrival_date && student.arrival_date >= today && student.arrival_date <= reminderEndDate)
+        .forEach((student) => {
+          const daysUntilArrival = Math.round((new Date(`${student.arrival_date}T12:00:00`).getTime() - new Date(`${today}T12:00:00`).getTime()) / 86_400_000);
+          upcoming.push({
+            id: `arrival-${student.id}`,
+            kind: 'crm',
+            title: `${student.first_name} ${student.last_name}`,
+            detail: daysUntilArrival === 0 ? 'Customer arriving today' : `Customer arriving in ${daysUntilArrival} ${daysUntilArrival === 1 ? 'day' : 'days'}`,
+            date: student.arrival_date!,
+            action: 'Open customers',
+            tab: 'students_crm',
+            urgency: daysUntilArrival === 0 ? 0 : 1,
+            dateLabel: 'Arrives',
+          });
+        });
+    }
+
     equipment
       .filter((item) => item.quantity_available <= item.low_stock_threshold)
       .forEach((item) => {
@@ -125,7 +152,7 @@ export const NotificationsView: React.FC<NotificationViewProps> = ({
     return upcoming.sort((a, b) =>
       a.urgency - b.urgency || a.date.localeCompare(b.date) || a.title.localeCompare(b.title),
     );
-  }, [activities, equipment, inquiries, sessions]);
+  }, [activities, arrivalRemindersEnabled, equipment, inquiries, sessions, students]);
 
   const visibleAlerts = alerts.filter((alert) => filter === 'all' || alert.kind === filter);
   const filters: Array<{ id: NotificationKind | 'all'; label: string }> = [
@@ -190,7 +217,7 @@ export const NotificationsView: React.FC<NotificationViewProps> = ({
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
                   <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    {alert.kind === 'crm' ? `Received ${formatDate(alert.date)}` : formatDate(alert.date)}
+                    {alert.dateLabel ? `${alert.dateLabel} ${formatDate(alert.date)}` : alert.kind === 'crm' ? `Received ${formatDate(alert.date)}` : formatDate(alert.date)}
                   </span>
                   <button
                     type="button"

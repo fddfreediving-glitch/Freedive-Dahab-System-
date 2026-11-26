@@ -185,7 +185,7 @@ function AccordionItem({
   children: React.ReactNode;
 }) {
   return (
-    <div className="border border-[#E8EEF7] dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#1E293B]">
+    <div className="erp-card border border-[#E8EEF7] dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-[#1E293B]">
       <button
         type="button"
         onClick={onToggle}
@@ -295,7 +295,7 @@ export const HelpPanel: React.FC<HelpPanelProps> = ({ currentUser, onClose }) =>
               {ONBOARDING_STEPS.map((step, index) => (
                 <li
                   key={index}
-                  className="flex items-start gap-3 bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 rounded-2xl px-4 py-2.5 text-[11px] text-slate-600 dark:text-slate-300"
+                  className="erp-card flex items-start gap-3 bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 rounded-2xl px-4 py-2.5 text-[11px] text-slate-600 dark:text-slate-300"
                 >
                   <span className="w-5 h-5 rounded-full bg-[#4C8BF5] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                     {index + 1}

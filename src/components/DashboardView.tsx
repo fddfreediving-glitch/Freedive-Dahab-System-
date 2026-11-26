@@ -1,3 +1,4 @@
+import { ErpSelect } from './ui/erp-select';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, CircleDollarSign, Plus, RefreshCw, Users } from 'lucide-react';
 import {
@@ -15,7 +16,7 @@ import {
 } from '../types';
 import { apiRequest } from '../api';
 import { NavTab } from './Navigation';
-import { getFinanceAccountActivity, getFinancePeriodSummary, getInvoiceServiceMix, InvoiceServiceGroup } from '../utils/financeAnalytics';
+import { getFinanceCounterpartyActivity, getFinancePeriodSummary, getInvoiceServiceMix, InvoiceServiceGroup } from '../utils/financeAnalytics';
 import { getTodayActivityCapacity } from '../utils/dashboardAnalytics';
 import MetricTrendChart, { type MetricRange, type MetricSeries } from './ui/metric-switcher-trend-chart';
 
@@ -380,8 +381,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () => getInvoiceServiceMix(invoices, financeChartCurrency, financeChartStartDate, today),
     [financeChartCurrency, financeChartStartDate, invoices, today],
   );
-  const financeAccountActivity = useMemo(
-    () => getFinanceAccountActivity(invoices, expenses, financeChartCurrency, financeChartStartDate, today),
+  const financeCounterpartyActivity = useMemo(
+    () => getFinanceCounterpartyActivity(invoices, expenses, financeChartCurrency, financeChartStartDate, today),
     [expenses, financeChartCurrency, financeChartStartDate, invoices, today],
   );
   const serviceMixTotal = serviceMix.reduce((total, item) => total + item.amount, 0);
@@ -462,7 +463,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       <section
         aria-labelledby="dashboard-todays-capacity-title"
-        className="flex flex-col gap-5 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:flex-row sm:items-center sm:gap-6 sm:p-6"
+        className="erp-card erp-card--nimvelo flex flex-col gap-5 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:flex-row sm:items-center sm:gap-6 sm:p-6"
       >
         <div className="relative h-24 w-24 shrink-0 self-center sm:self-auto">
           <svg
@@ -510,7 +511,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {canSeeFinance && (
-        <section aria-labelledby="dashboard-cash-title" className="space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section aria-labelledby="dashboard-cash-title" className="erp-card erp-card--dashboard-moss space-y-4 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 id="dashboard-cash-title" className="text-lg font-bold text-[#28334E] dark:text-white">Current cash position</h2>
@@ -566,14 +567,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <p className="text-sm text-slate-600 dark:text-slate-400">The selected currency applies to all dashboard finance charts.</p>
                 <div className="w-full sm:w-40">
                   <label htmlFor="dashboard-finance-currency" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Chart currency</label>
-                  <select
+                  <ErpSelect
                     id="dashboard-finance-currency"
                     value={financeChartCurrency}
                     onChange={(event) => setFinanceChartCurrency(event.target.value as keyof FinanceOpeningBalances)}
                     className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   >
                     {cashCurrencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
-                  </select>
+                  </ErpSelect>
                 </div>
               </div>
 
@@ -638,7 +639,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {canSeeFinance && (
-        <section aria-labelledby="dashboard-finance-trends-title" className="space-y-5 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section
+          aria-labelledby="dashboard-xe-widget-title"
+          className="erp-card erp-card--afternoon grid gap-5 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-center"
+        >
+          <div className="min-w-0">
+            <span className="text-xs font-bold uppercase tracking-wide text-[#2E76DC] dark:text-blue-300">Currency reference</span>
+            <h2 id="dashboard-xe-widget-title" className="mt-2 text-lg font-bold text-[#28334E] dark:text-white">Live exchange-rate converter</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
+              Use XE to check the latest market conversion before updating rates in Settings. The converter is informational and never changes bills, receipts, or saved ERP rates.
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('settings')}
+              className="mt-4 inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-[#3069C4] hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:text-blue-300 dark:hover:bg-slate-800"
+            >
+              Open Settings for saved rates <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="mx-auto w-full max-w-[340px] overflow-hidden rounded-xl border border-blue-100 bg-white shadow-sm dark:border-blue-900/50">
+            <iframe
+              height={410}
+              width={340}
+              title="Xe FX widget"
+              src="https://www.xe.com/currencyconverter/fx-widget?amount=1&from=USD&to=EUR"
+              frameBorder="0"
+              loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="block h-[410px] w-full"
+            />
+          </div>
+        </section>
+      )}
+
+      {canSeeFinance && (
+        <section aria-labelledby="dashboard-finance-trends-title" className="erp-card erp-card--sky space-y-5 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <h2 id="dashboard-finance-trends-title" className="text-lg font-bold text-[#28334E] dark:text-white">Revenue</h2>
@@ -649,7 +684,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="grid gap-3 sm:grid-cols-[minmax(10rem,1fr)_auto] xl:w-auto">
               <div>
                 <label htmlFor="dashboard-finance-period" className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">Reporting period</label>
-                <select
+                <ErpSelect
                   id="dashboard-finance-period"
                   value={financeChartDays}
                   onChange={(event) => {
@@ -659,7 +694,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                 >
                   {financePeriodOptions.map((option) => <option key={option.days} value={option.days}>{option.label}</option>)}
-                </select>
+                </ErpSelect>
               </div>
               <button
                 type="button"
@@ -862,20 +897,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </dl>
 
-          <section aria-labelledby="dashboard-account-activity-title" className="space-y-3 border-t border-[#E8EEF7] pt-5 dark:border-slate-800">
+          <section aria-labelledby="dashboard-counterparty-activity-title" className="space-y-3 border-t border-[#E8EEF7] pt-5 dark:border-slate-800">
             <div>
-              <h3 id="dashboard-account-activity-title" className="text-base font-bold text-[#28334E] dark:text-white">Activity by payment account and method</h3>
+              <h3 id="dashboard-counterparty-activity-title" className="text-base font-bold text-[#28334E] dark:text-white">Activity by customer/company and payment method</h3>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                Recorded receipts, adjustments, and expenses in {financeChartCurrency} over the selected {financeChartDays}-day period. Transfers are excluded from income and expenses.
+                Recorded receipts, adjustments, and expenses in {financeChartCurrency} over the selected {financeChartDays}-day period. Customer names identify receipts; company names identify supplier expenses.
               </p>
             </div>
-            {financeAccountActivity.length > 0 ? (
-              <div className="overflow-x-auto rounded-xl border border-[#E8EEF7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-800" tabIndex={0} aria-label="Scrollable account activity table">
+            {financeCounterpartyActivity.length > 0 ? (
+              <div className="overflow-x-auto rounded-xl border border-[#E8EEF7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5] dark:border-slate-800" tabIndex={0} aria-label="Scrollable customer and company activity table">
                 <table className="min-w-[720px] w-full text-left text-sm">
-                  <caption className="sr-only">Account and payment method totals in {financeChartCurrency} from {formatDate(financeChartStartDate)} through {formatDate(today)}</caption>
+                  <caption className="sr-only">Customer, company, and payment method totals in {financeChartCurrency} from {formatDate(financeChartStartDate)} through {formatDate(today)}</caption>
                   <thead className="bg-slate-50 text-xs text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">
                     <tr>
-                      <th scope="col" className="px-3 py-2">Account</th>
+                      <th scope="col" className="px-3 py-2">Customer / company</th>
                       <th scope="col" className="px-3 py-2">Payment method</th>
                       <th scope="col" className="px-3 py-2 text-right">Receipts</th>
                       <th scope="col" className="px-3 py-2 text-right">Refunds / corrections</th>
@@ -884,9 +919,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8EEF7] dark:divide-slate-800">
-                    {financeAccountActivity.map((item) => (
-                      <tr key={`${item.account}:${item.paymentMethod}`}>
-                        <th scope="row" className="px-3 py-2 font-semibold text-slate-700 dark:text-slate-200">{item.account}</th>
+                    {financeCounterpartyActivity.map((item) => (
+                      <tr key={`${item.counterparty}:${item.paymentMethod}`}>
+                        <th scope="row" className="px-3 py-2 font-semibold text-slate-700 dark:text-slate-200">{item.counterparty}</th>
                         <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{item.paymentMethod}</td>
                         <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-200">{formatMoney(item.income, financeChartCurrency)}</td>
                         <td className={`px-3 py-2 text-right tabular-nums ${item.adjustments < 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-700 dark:text-slate-200'}`}>{formatMoney(item.adjustments, financeChartCurrency)}</td>
@@ -899,7 +934,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             ) : (
               <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400">
-                No payments or expenses with an account were recorded in this period and currency.
+                No customer receipts or supplier expenses were recorded in this period and currency.
               </p>
             )}
           </section>
@@ -985,7 +1020,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       <div className="grid gap-6 lg:grid-cols-2">
         {canSeeFinance && (
-          <section aria-labelledby="dashboard-service-mix-title" className="min-w-0 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+          <section aria-labelledby="dashboard-service-mix-title" className="erp-card erp-card--nimvelo min-w-0 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
             <div>
               <h2 id="dashboard-service-mix-title" className="text-lg font-bold text-[#28334E] dark:text-white">Invoice line totals by service</h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -1030,7 +1065,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </section>
         )}
 
-        <section aria-labelledby="dashboard-inquiry-pipeline-title" className="min-w-0 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
+        <section aria-labelledby="dashboard-inquiry-pipeline-title" className="erp-card erp-card--dashboard-moss min-w-0 rounded-2xl border border-[#E8EEF7] bg-white p-5 dark:border-slate-800 dark:bg-[#1E293B] sm:p-6">
           <div>
             <h2 id="dashboard-inquiry-pipeline-title" className="text-lg font-bold text-[#28334E] dark:text-white">Lead pipeline</h2>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Current inquiries by status, from first contact through booking.</p>

@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: starter
     region: frankfurt
-    buildCommand: npm install --include=dev && npm run build
+    buildCommand: npm ci --legacy-peer-deps && npm run typecheck && npm test && npm run build
     startCommand: npm start
     healthCheckPath: /health
     envVars:
@@ -16,6 +16,12 @@ services:
         value: "false"
       - key: DATA_DIR
         value: /var/data
+      - key: INITIAL_OWNER_EMAIL
+        sync: false
+      - key: INITIAL_OWNER_NAME
+        sync: false
+      - key: INITIAL_OWNER_PASSWORD
+        sync: false
     disk:
       name: freedive-dahab-data
       mountPath: /var/data

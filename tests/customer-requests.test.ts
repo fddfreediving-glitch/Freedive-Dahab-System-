@@ -102,7 +102,7 @@ test('front desk requests create invoices and deposit payments without finance-l
   assert.equal(invalidDeposit.status, 400);
   assert.equal((db.prepare('SELECT COUNT(*) AS count FROM customer_requests').get() as { count: number }).count, 0);
 
-  const belowMinimumDeposit = await request('/customer-requests', frontDeskToken, {
+  const smallDeposit = await request('/customer-requests', frontDeskToken, {
     student_id: student.id,
     currency: 'EUR',
     due_date: dueDate,
@@ -120,8 +120,9 @@ test('front desk requests create invoices and deposit payments without finance-l
       allocations: [{ item_index: 0, beneficiary_student_id: student.id, amount: 101 }],
     },
   });
-  assert.equal(belowMinimumDeposit.status, 400);
-  assert.match(belowMinimumDeposit.data.error, /30%/);
+  assert.equal(smallDeposit.status, 201);
+  const smallDepositInvoice = db.prepare('SELECT total_amount, paid_amount FROM invoices WHERE id = ?').get(smallDeposit.data.invoiceId);
+  assert.deepEqual(smallDepositInvoice, { total_amount: 380, paid_amount: 101 });
 
   const created = await request('/customer-requests', frontDeskToken, {
     student_id: student.id,
@@ -147,13 +148,14 @@ test('front desk requests create invoices and deposit payments without finance-l
 
   const requestList = await request('/customer-requests', frontDeskToken);
   assert.equal(requestList.status, 200);
-  assert.equal(requestList.data.length, 1);
-  assert.equal(requestList.data[0].request_number, created.data.requestNumber);
-  assert.equal(requestList.data[0].total_amount, 380);
-  assert.equal(requestList.data[0].paid_amount, 114);
-  assert.equal(requestList.data[0].items.length, 3);
-  assert.equal(requestList.data[0].items[1].category, 'training');
-  assert.equal(requestList.data[0].payments.length, 1);
+  assert.equal(requestList.data.length, 2);
+  const createdRequest = requestList.data.find((entry: any) => entry.request_number === created.data.requestNumber);
+  assert.ok(createdRequest);
+  assert.equal(createdRequest.total_amount, 380);
+  assert.equal(createdRequest.paid_amount, 114);
+  assert.equal(createdRequest.items.length, 3);
+  assert.equal(createdRequest.items[1].category, 'training');
+  assert.equal(createdRequest.payments.length, 1);
 
   const nextPayment = await request(`/customer-requests/${created.data.id}/payments`, frontDeskToken, {
     amount: 266,
