@@ -2,8 +2,8 @@ import { ErpDateTimePicker } from './ui/date-time-picker';
 import { ErpSelect } from './ui/erp-select';
 import { PhoneNumberInput } from './ui/phone-number-input';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Student, Inquiry, StudentRegistrationInput, UserRole, Invoice, PosCatalogItem } from '../types';
-import { Search, Plus, X, ShieldCheck, Lock, UserRoundPlus, Pencil } from 'lucide-react';
+import { Student, Inquiry, StudentRegistrationInput, UserRole, Invoice, InvoiceUpdateInput, PosCatalogItem } from '../types';
+import { Search, Plus, X, ShieldCheck, Lock, UserRoundPlus, Pencil, Check } from 'lucide-react';
 import { CustomerInvoiceDraft, CustomerInvoiceDraftPayload } from './CustomerInvoiceDraft';
 import { StudentRegistrationPage } from './StudentRegistrationPage';
 
@@ -50,6 +50,12 @@ interface CustomerRecordUpdate {
   notes: string | null;
 }
 
+interface CustomerRowDraft {
+  details: CustomerRecordUpdate;
+  items: NonNullable<Invoice['items']>;
+  transfer_status: Student['transfer_status'] | '';
+}
+
 type MedicalClearanceStatus = 'unknown' | 'cleared' | 'physician_approved';
 function isMedicalClearanceStatus(value: string): value is MedicalClearanceStatus {
   return ['unknown', 'cleared', 'physician_approved'].includes(value);
@@ -69,6 +75,7 @@ interface StudentsCrmViewProps {
   onUpdateWaiver: (studentId: string, signed: boolean, notes?: string) => Promise<void>;
   onUpdateMedicalClearance: (studentId: string, status: MedicalClearanceStatus) => Promise<void>;
   onUpdateStay: (studentId: string, details: CustomerRecordUpdate) => Promise<void>;
+  onUpdateInvoice: (invoiceId: string, changes: InvoiceUpdateInput) => Promise<void>;
   onCreateInquiry: (inquiryData: any) => Promise<void>;
   onUpdateInquiryStatus: (inquiryId: string, status: string) => Promise<void>;
   lang: string;
@@ -89,6 +96,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
   onUpdateWaiver,
   onUpdateMedicalClearance,
   onUpdateStay,
+  onUpdateInvoice,
   invoices,
   catalogItems,
   onCreateCustomerInvoice,
@@ -104,6 +112,10 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [isRegisteringStudent, setIsRegisteringStudent] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [rowDraft, setRowDraft] = useState<CustomerRowDraft | null>(null);
+  const [rowSaving, setRowSaving] = useState(false);
+  const [rowEditError, setRowEditError] = useState<{ studentId: string; message: string } | null>(null);
   const [identityForm, setIdentityForm] = useState({ first_name: '', last_name: '', email: '' });
   const [stayForm, setStayForm] = useState({
     whatsapp: '',
@@ -227,6 +239,116 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
       assigned_driver: student.assigned_driver ?? '',
       notes: student.notes ?? '',
     });
+  };
+
+  const beginRowEdit = (student: Student, invoice?: Invoice) => {
+    setRowEditError(null);
+    setEditingCustomerId(student.id);
+    setRowDraft({
+      details: {
+        first_name: student.first_name,
+        last_name: student.last_name,
+        email: student.email,
+        whatsapp: student.whatsapp ?? null,
+        arrival_date: student.arrival_date ?? null,
+        departure_date: student.departure_date ?? null,
+        needs_accommodation: student.needs_accommodation ? 1 : 0,
+        needs_airport_transfer: student.needs_airport_transfer ? 1 : 0,
+        flight_number: student.flight_number ?? null,
+        airline_name: student.airline_name ?? null,
+        flight_arrival_at: student.flight_arrival_at ?? null,
+        transportation_requirements: student.transportation_requirements ?? null,
+        hotel_name: student.hotel_name ?? null,
+        assigned_driver: student.assigned_driver ?? null,
+        notes: student.notes ?? null,
+      },
+      items: (invoice?.items ?? []).map((item) => ({ ...item })),
+      transfer_status: student.transfer_status || (student.needs_airport_transfer ? 'required' : 'not_required'),
+    });
+  };
+
+  const cancelRowEdit = () => {
+    setEditingCustomerId(null);
+    setRowDraft(null);
+    setRowEditError(null);
+  };
+
+  const saveCustomerRow = async (student: Student, invoice?: Invoice) => {
+    if (!rowDraft) return;
+    const details = rowDraft.details;
+    if (!details.first_name.trim() || !details.last_name.trim()) {
+      setRowEditError({ studentId: student.id, message: 'Enter both the customer’s first and last name.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim())) {
+      setRowEditError({ studentId: student.id, message: 'Enter a valid customer email address.' });
+      return;
+    }
+    if (details.arrival_date && details.departure_date && details.departure_date < details.arrival_date) {
+      setRowEditError({ studentId: student.id, message: 'Check-out date cannot be before the arrival date.' });
+      return;
+    }
+    setRowSaving(true);
+    setRowEditError(null);
+    let savedPart = false;
+    try {
+      if (invoice && canRecordDeposit) {
+        const changes: InvoiceUpdateInput = {
+          issue_date: invoice.issue_date,
+          due_date: invoice.due_date,
+          tax_rate: invoice.tax_rate,
+          notes: invoice.notes ?? '',
+          items: rowDraft.items.map((item) => ({
+            category: item.category || 'other',
+            description: item.description.trim(),
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            check_in_date: item.category === 'accommodation' ? (details.arrival_date || item.check_in_date || undefined) : (item.check_in_date || undefined),
+            check_out_date: item.category === 'accommodation' ? (details.departure_date || item.check_out_date || undefined) : (item.check_out_date || undefined),
+            service_start_date: item.service_start_date || null,
+          })),
+        };
+        const original = (invoice.items ?? []).map((item) => ({
+          category: item.category || 'other', description: item.description, quantity: item.quantity,
+          unit_price: item.unit_price,
+          check_in_date: item.category === 'accommodation' ? (details.arrival_date || item.check_in_date || undefined) : (item.check_in_date || undefined),
+          check_out_date: item.category === 'accommodation' ? (details.departure_date || item.check_out_date || undefined) : (item.check_out_date || undefined),
+          service_start_date: item.service_start_date || null,
+        }));
+        if (JSON.stringify(changes.items) !== JSON.stringify(original)) {
+          await onUpdateInvoice(invoice.id, changes);
+          savedPart = true;
+        }
+      }
+      await onUpdateStay(student.id, {
+        ...details,
+        first_name: details.first_name.trim(),
+        last_name: details.last_name.trim(),
+        email: details.email.trim(),
+        whatsapp: details.whatsapp?.trim() || null,
+        flight_number: details.flight_number?.trim() || null,
+        airline_name: details.airline_name?.trim() || null,
+        transportation_requirements: details.transportation_requirements?.trim() || null,
+        hotel_name: details.hotel_name?.trim() || null,
+        assigned_driver: details.assigned_driver?.trim() || null,
+        notes: details.notes?.trim() || null,
+      });
+      savedPart = true;
+      const oldTransfer = student.transfer_status || (student.needs_airport_transfer ? 'required' : 'not_required');
+      if (rowDraft.transfer_status !== oldTransfer) {
+        await onUpdateValidation(student.id, { transfer_status: rowDraft.transfer_status || 'not_required' });
+      }
+      await onRefresh();
+      cancelRowEdit();
+    } catch (error) {
+      await onRefresh();
+      setRowEditError({
+        studentId: student.id,
+        message: `${savedPart ? 'Some row changes were saved. ' : ''}${error instanceof Error ? error.message : 'Could not save this customer row.'}`,
+      });
+    } finally {
+      setRowSaving(false);
+    }
   };
 
   const handleStaySave = async () => {
@@ -403,34 +525,23 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                       const whatsappColor = whatsappStatus === 'contacted'
                         ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900'
                         : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900';
+                      const isEditingRow = editingCustomerId === student.id && rowDraft !== null;
+                      const rowInputClass = 'min-h-9 w-full min-w-28 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-normal text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100';
+                      const updateRowDetails = (changes: Partial<CustomerRecordUpdate>) => setRowDraft((current) => current ? { ...current, details: { ...current.details, ...changes } } : current);
+                      const updateRowItem = (itemIndex: number, changes: Partial<NonNullable<Invoice['items']>[number]>) => setRowDraft((current) => current ? { ...current, items: current.items.map((item, index) => index === itemIndex ? { ...item, ...changes } : item) } : current);
                       return (
-                        <tr key={student.id} className="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors">
+                        <React.Fragment key={student.id}>
+                        <tr className={isEditingRow ? 'bg-blue-50/70 dark:bg-blue-950/20' : 'hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors'}>
                           <td className="sticky left-0 z-[1] bg-white px-2 dark:bg-[#1E293B]">
-                            <button
-                              type="button"
-                              onClick={() => openStudentRecord(student)}
-                              disabled={!canEditCustomerDetails}
-                              aria-label={`Edit customer row for ${student.first_name} ${student.last_name}`}
-                              title="Edit customer row"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-slate-800 dark:hover:text-blue-300"
-                            >
-                              <Pencil className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                            {isEditingRow ? <div className="flex flex-col gap-1"><button type="button" onClick={() => void saveCustomerRow(student, latestInvoice)} disabled={rowSaving} aria-label={`Save customer row for ${student.first_name} ${student.last_name}`} title="Save row" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"><Check className="h-4 w-4" aria-hidden="true" /></button><button type="button" onClick={cancelRowEdit} disabled={rowSaving} aria-label="Cancel row editing" title="Cancel" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"><X className="h-4 w-4" aria-hidden="true" /></button></div> : <button type="button" onClick={() => beginRowEdit(student, latestInvoice)} disabled={!canEditCustomerDetails || editingCustomerId !== null} aria-label={`Edit customer row for ${student.first_name} ${student.last_name}`} title="Edit customer row" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-slate-800 dark:hover:text-blue-300"><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
                           </td>
                           <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">{student.created_at ? formatShortDate(student.created_at.slice(0, 10)) : '—'}</td>
                           <td className="py-3.5 px-4 font-semibold text-[#28334E] dark:text-white">
-                            <button
-                              type="button"
-                              onClick={() => openStudentRecord(student)}
-                              className="text-left rtl:text-right hover:text-[#4C8BF5] transition-colors cursor-pointer"
-                            >
-                              {student.first_name} {student.last_name}
-                            </button>
-                            <div className="text-[11px] font-normal text-slate-400 truncate max-w-[190px]">{student.email}</div>
+                            {isEditingRow && rowDraft ? <div className="grid min-w-48 gap-1.5"><div className="flex gap-1"><input aria-label="First name" className={rowInputClass} value={rowDraft.details.first_name} onChange={(event) => updateRowDetails({ first_name: event.target.value })} /><input aria-label="Last name" className={rowInputClass} value={rowDraft.details.last_name} onChange={(event) => updateRowDetails({ last_name: event.target.value })} /></div><input aria-label="Customer email" type="email" className={rowInputClass} value={rowDraft.details.email} onChange={(event) => updateRowDetails({ email: event.target.value })} /></div> : <><button type="button" onClick={() => openStudentRecord(student)} className="text-left rtl:text-right hover:text-[#4C8BF5] transition-colors cursor-pointer">{student.first_name} {student.last_name}</button><div className="text-[11px] font-normal text-slate-400 truncate max-w-[190px]">{student.email}</div></>}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
                             <div className={`flex min-w-44 items-center overflow-hidden rounded-full border ${whatsappColor}`}>
-                              {whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" aria-label={`Message ${student.first_name} ${student.last_name} on WhatsApp`} title={`Open WhatsApp chat with ${student.whatsapp}`} className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">{student.whatsapp}</a> : <span className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold">No WhatsApp number</span>}
+                              {isEditingRow && rowDraft ? <input aria-label="WhatsApp number" type="tel" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-xs font-semibold text-current outline-none" value={rowDraft.details.whatsapp ?? ''} onChange={(event) => updateRowDetails({ whatsapp: event.target.value })} placeholder="WhatsApp number" /> : whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" aria-label={`Message ${student.first_name} ${student.last_name} on WhatsApp`} title={`Open WhatsApp chat with ${student.whatsapp}`} className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">{student.whatsapp}</a> : <span className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold">No WhatsApp number</span>}
                               <span className="w-10 shrink-0 border-l border-current/15">
                                 <ErpSelect aria-label={`WhatsApp follow-up status for ${student.first_name} ${student.last_name}`} title="Change WhatsApp follow-up status" menuWidth={224} className="!min-h-10 !w-10 !min-w-0 !justify-center !gap-0 !rounded-none !border-0 !bg-transparent !p-0 !text-current !shadow-none hover:!bg-black/5 dark:hover:!bg-white/10" displayValue={<span className="sr-only">WhatsApp follow-up status</span>} value={whatsappStatus} disabled={!canEditCustomerDetails || !student.whatsapp || validationSavingId === student.id} onChange={(event) => void saveValidation(student.id, { whatsapp_status: event.target.value as Student['whatsapp_status'] })}>
                                   <option value="available" data-tone="green">Saved · not contacted</option><option value="contacted" data-tone="blue">Contacted on WhatsApp</option>
@@ -439,17 +550,27 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                             </div>
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" className="font-semibold text-blue-600 hover:underline dark:text-blue-400" title={`${invoice.invoice_number} · ${invoice.status}`} onClick={() => onOpenInvoice(invoice)}>{invoice.invoice_number} · {invoice.status.replace('_', ' ')}</button><ul className="mt-0.5 space-y-1 text-[11px]">{(invoice.items ?? []).map((item) => <li key={item.id} className="max-w-[240px]" title={`${item.description} · Qty ${item.quantity}`}><span className="block truncate">{item.description}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span><span className="block text-[10px] text-slate-400">{item.service_start_date ? formatShortDate(item.service_start_date) : 'Start date not set'}</span></li>)}</ul></div>)}</div> : <span className="text-slate-400">—</span>}
-                          </td>
-                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatShortDate(invoiceStartDate)}</td>
-                          <td className="py-3.5 px-4">
-                            {student.needs_accommodation ? <><span className="text-slate-600 dark:text-slate-300">{[...(latestInvoice?.items ?? [])].filter(i=>i.category==='accommodation').map(i=>i.description).join(', ') || 'Required'}</span><div className="mt-1 text-[10px] text-slate-400">{formatShortDate(student.arrival_date)} → {formatShortDate(student.departure_date)}</div></> : <span className="text-slate-400">No</span>}
+                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" className="font-semibold text-blue-600 hover:underline dark:text-blue-400" title={`${invoice.invoice_number} · ${invoice.status}`} onClick={() => onOpenInvoice(invoice)}>{invoice.invoice_number} · {invoice.status.replace('_', ' ')}</button><ul className="mt-0.5 space-y-1 text-[11px]">{(invoice.items ?? []).map((item) => {
+                              const itemIndex = (invoice.items ?? []).findIndex((candidate) => candidate.id === item.id);
+                              const editableLatestInvoice = isEditingRow && rowDraft && canRecordDeposit && invoice.id === latestInvoice?.id;
+                              const draftItem = editableLatestInvoice ? rowDraft.items[itemIndex] : item;
+                              return <li key={item.id ?? `${invoice.id}-${itemIndex}`} className="max-w-[240px]" title={`${item.description} · Qty ${item.quantity}`}>
+                                {editableLatestInvoice && draftItem ? <><input aria-label={`Invoice item ${itemIndex + 1} description`} className={rowInputClass} value={draftItem.description} onChange={(event) => updateRowItem(itemIndex, { description: event.target.value })} /><div className="mt-1 flex gap-1"><input aria-label={`Invoice item ${itemIndex + 1} quantity${draftItem.category === 'accommodation' ? ' (calculated from stay dates)' : ''}`} type="number" min="1" step="1" disabled={draftItem.category === 'accommodation'} className={`${rowInputClass} disabled:cursor-not-allowed disabled:opacity-60`} value={draftItem.quantity} onChange={(event) => updateRowItem(itemIndex, { quantity: Math.max(1, Number(event.target.value) || 1) })} /><input aria-label={`Invoice item ${itemIndex + 1} unit price`} type="number" min="0" step="0.01" className={rowInputClass} value={draftItem.unit_price} onChange={(event) => updateRowItem(itemIndex, { unit_price: Math.max(0, Number(event.target.value) || 0) })} /></div></> : <span className="block truncate">{item.description}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span>}
+                                {!editableLatestInvoice && <span className="block text-[10px] text-slate-400">{item.service_start_date ? formatShortDate(item.service_start_date) : 'Start date not set'}</span>}
+                              </li>;
+                            })}</ul></div>)}</div> : <span className="text-slate-400">—</span>}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                            {student.arrival_date || student.departure_date ? <>{formatShortDate(student.arrival_date)}<span className="text-slate-400"> → </span>{formatShortDate(student.departure_date)}</> : '—'}
+                            {isEditingRow && rowDraft && canRecordDeposit && latestInvoice ? <div className="min-w-36 space-y-1">{rowDraft.items.map((item, index) => <label key={item.id ?? `date-${index}`} className="block"><span className="sr-only">Start date for {item.description}</span><ErpDateTimePicker type="date" value={item.service_start_date || ''} onChange={(event) => updateRowItem(index, { service_start_date: event.target.value || null })} className={rowInputClass} /></label>)}</div> : formatShortDate(invoiceStartDate)}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            {isEditingRow && rowDraft ? <label className="inline-flex min-h-9 items-center gap-2 text-xs text-slate-700 dark:text-slate-200"><input type="checkbox" checked={Boolean(rowDraft.details.needs_accommodation)} onChange={(event) => updateRowDetails({ needs_accommodation: event.target.checked ? 1 : 0 })} className="h-4 w-4 accent-blue-600" />Accommodation required</label> : student.needs_accommodation ? <><span className="text-slate-600 dark:text-slate-300">{[...(latestInvoice?.items ?? [])].filter(i=>i.category==='accommodation').map(i=>i.description).join(', ') || 'Required'}</span><div className="mt-1 text-[10px] text-slate-400">{formatShortDate(student.arrival_date)} → {formatShortDate(student.departure_date)}</div></> : <span className="text-slate-400">No</span>}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {isEditingRow && rowDraft ? <div className="grid min-w-36 gap-1.5"><label className="text-[10px] text-slate-500">Arrival<ErpDateTimePicker aria-label="Arrival date" type="date" value={rowDraft.details.arrival_date ?? ''} onChange={(event) => updateRowDetails({ arrival_date: event.target.value || null })} className={rowInputClass} /></label><label className="text-[10px] text-slate-500">Check-out<ErpDateTimePicker aria-label="Check-out date" type="date" value={rowDraft.details.departure_date ?? ''} onChange={(event) => updateRowDetails({ departure_date: event.target.value || null })} className={rowInputClass} /></label></div> : student.arrival_date || student.departure_date ? <>{formatShortDate(student.arrival_date)}<span className="text-slate-400"> → </span>{formatShortDate(student.departure_date)}</> : '—'}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            <div>{[student.flight_number, student.airline_name].filter(Boolean).join(' | ') || '—'}</div><div className="mt-1 text-[10px]">{formatLocalDateTime(student.flight_arrival_at)}</div><div className="mt-1 text-[10px]">{[student.hotel_name, student.assigned_driver].filter(Boolean).join(' | ')}</div><div className="mt-1 text-[10px]">{student.transportation_requirements}</div><div className="mt-1 text-[10px]">{transferStatus==='required'?'Airport transfer':transferStatus==='arranged'?'Transfer arranged':''}</div>
+                            {isEditingRow && rowDraft ? <div className="grid min-w-52 gap-1.5"><div className="grid grid-cols-2 gap-1"><input aria-label="Flight number" className={rowInputClass} placeholder="Flight number" value={rowDraft.details.flight_number ?? ''} onChange={(event) => updateRowDetails({ flight_number: event.target.value })} /><input aria-label="Airline name" className={rowInputClass} placeholder="Airline" value={rowDraft.details.airline_name ?? ''} onChange={(event) => updateRowDetails({ airline_name: event.target.value })} /></div><label className="text-[10px] text-slate-500">Flight arrival<ErpDateTimePicker aria-label="Flight arrival date and time" type="datetime-local" value={rowDraft.details.flight_arrival_at ?? ''} onChange={(event) => updateRowDetails({ flight_arrival_at: event.target.value || null })} className={rowInputClass} /></label><div className="grid grid-cols-2 gap-1"><input aria-label="Hotel name" className={rowInputClass} placeholder="Hotel" value={rowDraft.details.hotel_name ?? ''} onChange={(event) => updateRowDetails({ hotel_name: event.target.value })} /><input aria-label="Assigned driver" className={rowInputClass} placeholder="Driver" value={rowDraft.details.assigned_driver ?? ''} onChange={(event) => updateRowDetails({ assigned_driver: event.target.value })} /></div><textarea aria-label="Transportation requirements" className={rowInputClass} placeholder="Transfer instructions" value={rowDraft.details.transportation_requirements ?? ''} onChange={(event) => updateRowDetails({ transportation_requirements: event.target.value })} /><label className="inline-flex items-center gap-2 text-[11px]"><input type="checkbox" checked={Boolean(rowDraft.details.needs_airport_transfer)} onChange={(event) => { const required = event.target.checked; updateRowDetails({ needs_airport_transfer: required ? 1 : 0 }); setRowDraft((current) => current ? { ...current, transfer_status: required ? 'required' : 'not_required' } : current); }} className="h-4 w-4 accent-blue-600" />Airport transfer required</label><ErpSelect aria-label="Transfer status" value={rowDraft.transfer_status} onChange={(event) => setRowDraft((current) => current ? { ...current, transfer_status: event.target.value as Student['transfer_status'] | '' } : current)} className="min-h-9"><option value="required">Required</option><option value="arranged">Arranged</option><option value="confirm_later">Confirm later</option><option value="not_required">Not required</option></ErpSelect></div> : <><div>{[student.flight_number, student.airline_name].filter(Boolean).join(' | ') || '—'}</div><div className="mt-1 text-[10px]">{formatLocalDateTime(student.flight_arrival_at)}</div><div className="mt-1 text-[10px]">{[student.hotel_name, student.assigned_driver].filter(Boolean).join(' | ')}</div><div className="mt-1 text-[10px]">{student.transportation_requirements}</div><div className="mt-1 text-[10px]">{transferStatus==='required'?'Airport transfer':transferStatus==='arranged'?'Transfer arranged':''}</div></>}
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap font-data text-slate-600 dark:text-slate-300">
                             {latestInvoice ? <>
@@ -467,7 +588,7 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap font-data text-slate-600 dark:text-slate-300">{latestInvoice ? money(Math.max(0, latestInvoice.total_amount - latestInvoice.paid_amount), latestInvoice.currency) : '—'}</td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            <button type="button" onClick={() => openStudentRecord(student)} className="block max-w-[220px] truncate text-left hover:text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" title={student.notes || 'Open customer record'}>{student.notes || '—'}</button>
+                            {isEditingRow && rowDraft ? <textarea aria-label="Customer comments" className={`${rowInputClass} min-h-20 min-w-48`} value={rowDraft.details.notes ?? ''} onChange={(event) => updateRowDetails({ notes: event.target.value })} placeholder="Comments" /> : <button type="button" onClick={() => openStudentRecord(student)} className="block max-w-[220px] truncate text-left hover:text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" title={student.notes || 'Open customer record'}>{student.notes || '—'}</button>}
                           </td>
                           {/* legacy cells replaced by ordered customer fields */}
                           {false && <>
@@ -557,6 +678,8 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                           </td>
                           </>}
                         </tr>
+                        {rowEditError?.studentId === student.id && <tr><td colSpan={12} className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"><p role="alert">{rowEditError.message}</p></td></tr>}
+                        </React.Fragment>
                       );
                     })
                   )}
