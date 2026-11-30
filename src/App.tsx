@@ -82,7 +82,6 @@ export default function App() {
   const [activities, setActivities] = useState<DailyActivity[]>([]);
   const [staff, setStaff] = useState<User[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [invoiceToOpen, setInvoiceToOpen] = useState<Invoice | null>(null);
   const [customerRequests, setCustomerRequests] = useState<CustomerRequest[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [payrollPeriods, setPayrollPeriods] = useState<PayrollPeriod[]>([]);
@@ -580,10 +579,6 @@ export default function App() {
                   });
                   await loadAllData();
                 }}
-                onOpenInvoice={(invoice) => {
-                  setInvoiceToOpen(invoice);
-                  handleTabChange('finance');
-                }}
                 userRole={currentUser.role}
                 onRefresh={loadAllData}
                 onUpdateWaiver={async (id, signed, notes) => {
@@ -750,8 +745,6 @@ export default function App() {
               <FinanceView
                 key="finance"
                 invoices={invoices}
-                invoiceToOpen={invoiceToOpen}
-                onInvoiceOpenHandled={() => setInvoiceToOpen(null)}
                 customerRequests={customerRequests}
                 expenses={expenses}
                 students={students}
