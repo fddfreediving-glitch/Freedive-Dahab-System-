@@ -32,10 +32,10 @@ const EMERGENCY_NUMBERS = [
 
 const ONBOARDING_STEPS = [
   'Sign in with your staff email and password on the login screen.',
-  'Open the Daily Dashboard to see today\'s sessions, activities and alerts.',
+  'Open Dashboard to see today\'s sessions, activities and alerts.',
   'Go to Customers and register a new customer with contact details and WhatsApp number.',
   'Open Point of Sale, pick the customer, add course or package items and create a customer request with a deposit.',
-  'Record the deposit payment in Daily Finance so the invoice shows partially paid.',
+  'Record the deposit payment in Dashboard → Finance so the invoice shows partially paid.',
 ];
 
 const ROLE_GUIDES: Array<{ role: string; icon: React.ComponentType<{ className?: string }>; bullets: string[] }> = [
@@ -43,9 +43,9 @@ const ROLE_GUIDES: Array<{ role: string; icon: React.ComponentType<{ className?:
     role: 'Owner',
     icon: Shield,
     bullets: [
-      'Review the whole business from Daily Dashboard, then approve payroll in Payroll and check Security Audit for every sensitive change.',
+      'Review the whole business from Dashboard, then approve payroll in Payroll and check Security Audit for every sensitive change.',
       'Adjust booking safety gates, currencies and staff roles in Settings — every change is audit-logged.',
-      'Use Reports (in the Daily Finance view) for monthly revenue, expenses and cash position.',
+      'Use Reports in Dashboard → Finance for monthly revenue, expenses and cash position.',
       'Export a full JSON backup from Settings → Data & Backup at the end of each month.',
     ],
   },
@@ -66,14 +66,14 @@ const ROLE_GUIDES: Array<{ role: string; icon: React.ComponentType<{ className?:
       'Register walk-ins and WhatsApp leads in Customers, and keep inquiry statuses up to date.',
       'Create customer requests and take deposits in Point of Sale.',
       'Check arriving customers\' waivers and accommodation needs in Customers before their start date.',
-      'Daily Dashboard shows who is arriving, in training or checking out today.',
+      'Dashboard shows who is arriving, in training or checking out today.',
     ],
   },
   {
     role: 'Instructor',
     icon: GraduationCap,
     bullets: [
-      'See your sessions and ocean activities for the day in Daily Dashboard and Daily Planner (Tasks).',
+      'See your sessions and ocean activities for the day in Dashboard and Planner (Tasks).',
       'Update activity status (briefing done, in water, completed) and log participant depths in Daily Planner.',
       'Check your roster and buoy assignment in Courses before entering the water.',
       'Request gear for students from the Equipment board; medical notes stay restricted to authorized roles.',
@@ -83,9 +83,9 @@ const ROLE_GUIDES: Array<{ role: string; icon: React.ComponentType<{ className?:
     role: 'Finance',
     icon: Calculator,
     bullets: [
-      'Issue and edit invoices, record payments and refunds in Daily Finance.',
+      'Issue and edit invoices, record payments and refunds in Dashboard → Finance.',
       'Always set the day\'s EUR exchange rate when recording EGP or USD payments — totals stay accurate.',
-      'Log supplier bills as expenses and reconcile cash accounts in Daily Finance.',
+      'Log supplier bills as expenses and reconcile cash accounts in Dashboard → Finance.',
       'Use Reports for income by category and outstanding balances.',
     ],
   },
@@ -124,7 +124,7 @@ const TROUBLESHOOTING: Array<{ title: string; body: string }> = [
   },
   {
     title: 'An invoice total is wrong',
-    body: 'Edit the invoice in Daily Finance before recording more payments: adjust line items while the invoice is still draft or partially paid. Payments already recorded stay in the audit log and are corrected with adjustments, never deleted.',
+    body: 'Edit the invoice in Dashboard → Finance before recording more payments: adjust line items while the invoice is still draft or partially paid. Payments already recorded stay in the audit log and are corrected with adjustments, never deleted.',
   },
   {
     title: 'An exchange rate is missing',
@@ -159,7 +159,7 @@ const FAQ: Array<{ question: string; answer: string }> = [
   },
   {
     question: 'Can I delete a wrong payment?',
-    answer: 'No. Payments are append-only for audit integrity. Record a refund or reversal adjustment in Daily Finance instead; the correction is linked to the original receipt.',
+    answer: 'No. Payments are append-only for audit integrity. Record a refund or reversal adjustment in Dashboard → Finance instead; the correction is linked to the original receipt.',
   },
   {
     question: 'Who can see medical and waiver information?',

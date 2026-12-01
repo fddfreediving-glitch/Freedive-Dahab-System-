@@ -538,7 +538,10 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                           <td className="sticky left-0 z-[1] bg-white px-2 dark:bg-[#1E293B]">
                             {isEditingRow ? <div className="flex flex-col gap-1"><button type="button" onClick={() => void saveCustomerRow(student, latestInvoice)} disabled={rowSaving} aria-label={`Save customer row for ${student.first_name} ${student.last_name}`} title="Save row" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"><Check className="h-4 w-4" aria-hidden="true" /></button><button type="button" onClick={cancelRowEdit} disabled={rowSaving} aria-label="Cancel row editing" title="Cancel" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"><X className="h-4 w-4" aria-hidden="true" /></button></div> : <button type="button" onClick={() => beginRowEdit(student, latestInvoice)} disabled={!canEditCustomerDetails || editingCustomerId !== null} aria-label={`Edit customer row for ${student.first_name} ${student.last_name}`} title="Edit customer row" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-slate-800 dark:hover:text-blue-300"><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
                           </td>
-                          <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">{student.created_at ? formatShortDate(student.created_at.slice(0, 10)) : '—'}</td>
+                          <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                            <span>{student.created_at ? formatShortDate(student.created_at.slice(0, 10)) : '—'}</span>
+                            {student.arrival_date && <span className="mt-1 block text-[10px] font-normal text-slate-400">Arrival · {formatShortDate(student.arrival_date)}</span>}
+                          </td>
                           <td className="py-3.5 px-4 font-semibold text-[#28334E] dark:text-white">
                             {isEditingRow && rowDraft ? <div className="grid min-w-48 gap-1.5"><div className="flex gap-1"><input aria-label="First name" className={rowInputClass} value={rowDraft.details.first_name} onChange={(event) => updateRowDetails({ first_name: event.target.value })} /><input aria-label="Last name" className={rowInputClass} value={rowDraft.details.last_name} onChange={(event) => updateRowDetails({ last_name: event.target.value })} /></div><input aria-label="Customer email" type="email" className={rowInputClass} value={rowDraft.details.email} onChange={(event) => updateRowDetails({ email: event.target.value })} /></div> : <><button type="button" onClick={() => openStudentRecord(student)} className="text-left rtl:text-right hover:text-[#4C8BF5] transition-colors cursor-pointer">{student.first_name} {student.last_name}</button><div className="text-[11px] font-normal text-slate-400 truncate max-w-[190px]">{student.email}</div></>}
                           </td>
@@ -553,7 +556,18 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                             </div>
                           </td>
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" …945 tokens truncated…t_time && <span className="ml-1 text-[10px] text-slate-400">{invoiceStartItem.service_start_time}</span>}</>}
+                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" className="font-semibold text-blue-600 hover:underline dark:text-blue-400" title={`${invoice.invoice_number} · ${invoice.status}`} onClick={() => setOpenInvoiceId(invoice.id)}>{invoice.invoice_number} · {invoice.status.replace('_', ' ')}</button><ul className="mt-0.5 space-y-1 text-[11px]">{(invoice.items ?? []).map((item) => {
+                              const itemIndex = (invoice.items ?? []).findIndex((candidate) => candidate.id === item.id);
+                              const editableLatestInvoice = isEditingRow && rowDraft && canRecordDeposit && invoice.id === latestInvoice?.id;
+                              const draftItem = editableLatestInvoice ? rowDraft.items[itemIndex] : item;
+                              return <li key={item.id ?? `${invoice.id}-${itemIndex}`} className="max-w-[240px]" title={`${item.description} · Qty ${item.quantity}`}>
+                                {editableLatestInvoice && draftItem ? <><input aria-label={`Invoice item ${itemIndex + 1} description`} className={rowInputClass} value={draftItem.description} onChange={(event) => updateRowItem(itemIndex, { description: event.target.value })} /><div className="mt-1 flex gap-1"><input aria-label={`Invoice item ${itemIndex + 1} quantity${draftItem.category === 'accommodation' ? ' (calculated from stay dates)' : ''}`} type="number" min="1" step="1" disabled={draftItem.category === 'accommodation'} className={`${rowInputClass} disabled:cursor-not-allowed disabled:opacity-60`} value={draftItem.quantity} onChange={(event) => updateRowItem(itemIndex, { quantity: Math.max(1, Number(event.target.value) || 1) })} /><input aria-label={`Invoice item ${itemIndex + 1} unit price`} type="number" min="0" step="0.01" className={rowInputClass} value={draftItem.unit_price} onChange={(event) => updateRowItem(itemIndex, { unit_price: Math.max(0, Number(event.target.value) || 0) })} /></div></> : <span className="block truncate">{item.description}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</span>}
+                                {!editableLatestInvoice && <span className="block text-[10px] text-slate-400">{item.service_start_date ? `${formatShortDate(item.service_start_date)}${item.service_start_time ? ` · ${item.service_start_time}` : ''}` : 'Start date not set'}</span>}
+                              </li>;
+                            })}</ul></div>)}</div> : <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {isEditingRow && rowDraft && canRecordDeposit && latestInvoice ? <div className="min-w-40 space-y-2">{rowDraft.items.map((item, index) => <div key={item.id ?? `date-${index}`} className="space-y-1"><label className="block"><span className="sr-only">Start date for {item.description}</span><ErpDateTimePicker aria-label={`Start date for ${item.description}`} type="date" value={item.service_start_date || ''} onChange={(event) => updateRowItem(index, { service_start_date: event.target.value || null, service_start_time: event.target.value ? item.service_start_time : null })} className={rowInputClass} /></label><label className="block"><span className="sr-only">Start time for {item.description}</span><ErpDateTimePicker aria-label={`Start time for ${item.description}`} type="time" disabled={!item.service_start_date} value={item.service_start_time || ''} onChange={(event) => updateRowItem(index, { service_start_time: event.target.value || null })} className={`${rowInputClass} disabled:cursor-not-allowed disabled:opacity-50`} /></label></div>)}</div> : <>{formatShortDate(invoiceStartDate)}{invoiceStartItem?.service_start_time && <span className="ml-1 text-[10px] text-slate-400">{invoiceStartItem.service_start_time}</span>}</>}
                           </td>
                           <td className="py-3.5 px-4">
                             {isEditingRow && rowDraft ? <label className="inline-flex min-h-9 items-center gap-2 text-xs text-slate-700 dark:text-slate-200"><input type="checkbox" checked={Boolean(rowDraft.details.needs_accommodation)} onChange={(event) => updateRowDetails({ needs_accommodation: event.target.checked ? 1 : 0 })} className="h-4 w-4 accent-blue-600" />Accommodation required</label> : student.needs_accommodation ? <><span className="text-slate-600 dark:text-slate-300">{[...(latestInvoice?.items ?? [])].filter(i=>i.category==='accommodation').map(i=>i.description).join(', ') || 'Required'}</span><div className="mt-1 text-[10px] text-slate-400">{formatShortDate(student.arrival_date)} → {formatShortDate(student.departure_date)}</div></> : <span className="text-slate-400">No</span>}
@@ -587,3 +601,392 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
                           <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
                             <span
                               className="block max-w-[220px] truncate"
+                              title={(student.activities ?? []).map((activity) => activity.title).join(', ')}
+                            >
+                              {activitySummary(student)}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {(() => {
+                              const starts = (student.activities ?? [])
+                                .map((activity) => activity.start_date)
+                                .filter((date): date is string => Boolean(date))
+                                .sort();
+                              return starts.length > 0 ? (
+                                <span className="font-medium text-slate-800 dark:text-slate-200">{formatShortDate(starts[0])}</span>
+                              ) : (
+                                <span className="text-slate-400">Not set</span>
+                              );
+                            })()}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {student.arrival_date || student.departure_date ? (
+                              <>
+                                <span className="font-medium text-slate-800 dark:text-slate-200">{formatShortDate(student.arrival_date)}</span>
+                                <span className="text-slate-400"> → </span>
+                                <span className="font-medium text-slate-800 dark:text-slate-200">{formatShortDate(student.departure_date)}</span>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">Not set</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                student.needs_accommodation
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                              }`}
+                            >
+                              {student.needs_accommodation ? 'Yes' : 'No'}
+                            </span>
+                            {student.needs_accommodation && (student.arrival_date || student.departure_date) && (
+                              <div className="mt-1 whitespace-nowrap font-data text-[10px] text-slate-500 dark:text-slate-400">
+                                {formatShortDate(student.arrival_date)} → {formatShortDate(student.departure_date)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap font-data text-slate-600 dark:text-slate-300">
+                            {student.flight_number || <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            {student.airline_name || <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                            {formatLocalDateTime(student.flight_arrival_at)}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            <span className="block max-w-[240px] truncate" title={student.transportation_requirements || undefined}>
+                              {student.transportation_requirements || (student.needs_airport_transfer ? 'Airport pickup' : '—')}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            {student.hotel_name || <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            {student.assigned_driver || <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {student.whatsapp || <span className="text-slate-400">—</span>}
+                          </td>
+                          <td className={`py-3.5 px-4 text-right whitespace-nowrap font-data ${student.deposit_paid_eur ? 'font-semibold text-slate-800 dark:text-slate-100' : 'text-slate-400'}`}>
+                            {formatEuro(student.deposit_paid_eur)}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            <button
+                              type="button"
+                              onClick={() => openStudentRecord(student)}
+                              className="block max-w-[240px] truncate text-left hover:text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]"
+                              title={student.notes || 'Open customer record'}
+                            >
+                              {student.notes || '—'}
+                            </button>
+                          </td>
+                          </>}
+                        </tr>
+                        {rowEditError?.studentId === student.id && <tr><td colSpan={12} className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"><p role="alert">{rowEditError.message}</p></td></tr>}
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-t border-[#E8EEF7] dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 gap-3">
+              <span>
+                Showing {firstRow}–{lastRow} of {filteredStudents.length}
+              </span>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={safePage === 1}
+                  onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
+                  className="px-2.5 py-1 rounded-lg hover:text-slate-900 dark:hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  &lt; Prev
+                </button>
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Page {safePage} of {pageCount}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage === pageCount}
+                  onClick={() => setCurrentPage(Math.min(pageCount, safePage + 1))}
+                  className="px-2.5 py-1 rounded-lg hover:text-slate-900 dark:hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Next &gt;
+                </button>
+
+                <label className="flex items-center gap-2">
+                  <span className="sr-only">Rows per page</span>
+                  <ErpSelect
+                    value={rowsPerPage}
+                    onChange={(event) => setRowsPerPage(Number(event.target.value))}
+                    className="bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-[#4C8BF5]"
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                  </ErpSelect>
+                  per page
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      {selectedStudent && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="customer-record-title" className="bg-white dark:bg-[#1E293B] rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <h2 id="customer-record-title" className="text-lg font-bold text-slate-900 dark:text-white">
+                  {selectedStudent.first_name} {selectedStudent.last_name}
+                </h2>
+                <p className="text-xs text-slate-400">
+                  {selectedStudent.certification_agency && selectedStudent.certification_agency !== 'None'
+                    ? `${selectedStudent.certification_agency} ${selectedStudent.certification_level || ''}`
+                    : 'Not certified yet'}{' '}
+                  • ID: {selectedStudent.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close student record"
+                onClick={() => setSelectedStudent(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 text-[10px] uppercase font-bold">Personal best depth</span>
+                  <div className="text-lg font-bold text-[#4C8BF5] mt-1 font-mono">
+                    {selectedStudent.total_depth_pb ? `${selectedStudent.total_depth_pb}m` : '—'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <span className="text-slate-400 text-[10px] uppercase font-bold">Static apnea</span>
+                  <div className="text-lg font-bold text-[#4C8BF5] mt-1 font-mono">
+                    {selectedStudent.static_apnea_pb || '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
+                <div>
+                  <div className="font-semibold text-slate-900 dark:text-white">Customer details</div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Edit the customer fields shown in this row. Open an invoice number in the row to edit its services, dates, and billing details.
+                  </p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="record-first-name" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">First name</label>
+                    <input id="record-first-name" required maxLength={100} value={identityForm.first_name} onChange={(event) => setIdentityForm({ ...identityForm, first_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div>
+                    <label htmlFor="record-last-name" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Last name</label>
+                    <input id="record-last-name" required maxLength={100} value={identityForm.last_name} onChange={(event) => setIdentityForm({ ...identityForm, last_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="record-email" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Email</label>
+                    <input id="record-email" type="email" required maxLength={120} value={identityForm.email} onChange={(event) => setIdentityForm({ ...identityForm, email: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="record-whatsapp" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">WhatsApp</label>
+                    <PhoneNumberInput id="record-whatsapp" aria-label="WhatsApp number" value={stayForm.whatsapp} onChange={(value) => setStayForm({ ...stayForm, whatsapp: value })} className="w-full" />
+                  </div>
+                  <div>
+                    <label htmlFor="record-arrival" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Arrival</label>
+                    <ErpDateTimePicker id="record-arrival" type="date" value={stayForm.arrival_date} onChange={(event) => setStayForm({ ...stayForm, arrival_date: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div>
+                    <label htmlFor="record-departure" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Check-out</label>
+                    <ErpDateTimePicker id="record-departure" type="date" min={stayForm.arrival_date || undefined} value={stayForm.departure_date} onChange={(event) => setStayForm({ ...stayForm, departure_date: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <label className="flex min-h-11 items-center gap-2 text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" checked={stayForm.needs_accommodation} onChange={(event) => setStayForm({ ...stayForm, needs_accommodation: event.target.checked })} className="h-4 w-4 rounded border-slate-300 text-[#4C8BF5]" />
+                    Accommodation needed
+                  </label>
+                  <div>
+                    <label htmlFor="record-hotel" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Hotel name</label>
+                    <input id="record-hotel" maxLength={150} value={stayForm.hotel_name} onChange={(event) => setStayForm({ ...stayForm, hotel_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div>
+                    <label htmlFor="record-flight-number" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Flight number</label>
+                    <input id="record-flight-number" maxLength={50} value={stayForm.flight_number} onChange={(event) => setStayForm({ ...stayForm, flight_number: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 font-data text-slate-900 dark:text-white" />
+                  </div>
+                  <div>
+                    <label htmlFor="record-airline" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Airline name</label>
+                    <input id="record-airline" maxLength={100} value={stayForm.airline_name} onChange={(event) => setStayForm({ ...stayForm, airline_name: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div>
+                    <label htmlFor="record-flight-arrival" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Flight arrival date and time</label>
+                    <ErpDateTimePicker id="record-flight-arrival" type="datetime-local" value={stayForm.flight_arrival_at} onChange={(event) => setStayForm({ ...stayForm, flight_arrival_at: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div>
+                    <label htmlFor="record-driver" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Assigned driver</label>
+                    <input id="record-driver" maxLength={150} value={stayForm.assigned_driver} onChange={(event) => setStayForm({ ...stayForm, assigned_driver: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <label className="flex min-h-11 items-center gap-2 text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" checked={stayForm.needs_airport_transfer} onChange={(event) => setStayForm({ ...stayForm, needs_airport_transfer: event.target.checked })} className="h-4 w-4 rounded border-slate-300 text-[#4C8BF5]" />
+                    Airport pickup required
+                  </label>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="record-transportation" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Transportation requirements</label>
+                    <textarea id="record-transportation" rows={3} maxLength={1000} value={stayForm.transportation_requirements} onChange={(event) => setStayForm({ ...stayForm, transportation_requirements: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label htmlFor="record-comments" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">Comments</label>
+                    <textarea id="record-comments" rows={4} maxLength={4000} value={stayForm.notes} onChange={(event) => setStayForm({ ...stayForm, notes: event.target.value })} className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white" />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleStaySave}
+                    className="inline-flex min-h-11 items-center rounded-lg bg-[#4C8BF5] px-4 py-2 text-[11px] font-semibold text-white hover:bg-[#3B7BE8] disabled:opacity-50 cursor-pointer"
+                  >
+                    Save customer details
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-start gap-3">
+                <ShieldCheck className={`w-4 h-4 mt-0.5 ${selectedStudent.medical_waiver_signed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`} aria-hidden="true" />
+                <div className="flex-1">
+                  <div className="font-semibold text-slate-800 dark:text-slate-200">
+                    Medical waiver {selectedStudent.medical_waiver_signed ? 'signed' : 'pending'}
+                  </div>
+                  <div className="text-slate-500 dark:text-slate-400">
+                    {selectedStudent.medical_waiver_signed
+                      ? `On file${selectedStudent.medical_waiver_date ? ` since ${selectedStudent.medical_waiver_date}` : ''}.`
+                      : 'Do not take this student in the water until the waiver is signed.'}
+                  </div>
+                  {canEditWaiver && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleWaiverToggle}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-600 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-[#4C8BF5] hover:text-[#4C8BF5] disabled:opacity-50 cursor-pointer"
+                    >
+                      {selectedStudent.medical_waiver_signed ? 'Revoke waiver' : 'Mark waiver signed'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <label htmlFor="medical-clearance-status" className="block text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold mb-1">
+                  Medical clearance
+                </label>
+                {isHealthAuthorized ? (
+                  <ErpSelect
+                    id="medical-clearance-status"
+                    value={selectedStudent.medical_clearance_status || 'unknown'}
+                    disabled={submitting}
+                    onChange={(event) => {
+                      if (isMedicalClearanceStatus(event.target.value)) {
+                        void handleMedicalClearanceChange(event.target.value);
+                      }
+                    }}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 p-2 text-slate-900 dark:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+                  >
+                    <option value="unknown">{CLEARANCE_LABEL.unknown}</option>
+                    <option value="cleared">{CLEARANCE_LABEL.cleared}</option>
+                    <option value="physician_approved">{CLEARANCE_LABEL.physician_approved}</option>
+                  </ErpSelect>
+                ) : (
+                  <div className="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                    <Lock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                    {selectedStudent.medical_clearance_status
+                      ? CLEARANCE_LABEL[selectedStudent.medical_clearance_status]
+                      : 'Restricted / not available'}
+                  </div>
+                )}
+              </div>
+              {formError && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{formError}</p>}
+
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-semibold text-slate-900 dark:text-white">Activities &amp; payments</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Paid to date: <strong className="font-data text-slate-900 dark:text-white">{formatEuro(selectedStudent.paid_total_eur)}</strong>
+                  </div>
+                </div>
+                {(selectedStudent.activities ?? []).length === 0 ? (
+                  <div className="text-slate-500 dark:text-slate-400">No activity booked yet.</div>
+                ) : (
+                  <ul className="space-y-2">
+                    {(selectedStudent.activities ?? []).map((activity, index) => (
+                      <li key={`${activity.title}-${index}`} className="flex items-start justify-between gap-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2">
+                        <div>
+                          <div className="font-semibold text-slate-800 dark:text-slate-100">{activity.title}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {activity.start_date || activity.end_date
+                              ? `${formatShortDate(activity.start_date)} → ${formatShortDate(activity.end_date)}`
+                              : 'Dates not scheduled'}
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[#EEF4FF] dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#4C8BF5]">
+                          {activity.status.replace('_', ' ')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="font-semibold text-slate-900 dark:text-white">Contact &amp; safety</div>
+                <div className="text-slate-600 dark:text-slate-300 space-y-1">
+                  <div>Email: <strong>{selectedStudent.email}</strong></div>
+                  <div>Phone: <strong>{selectedStudent.phone || '—'}</strong></div>
+                  <div>WhatsApp: <strong>{selectedStudent.whatsapp || '—'}</strong></div>
+                  <div>Emergency contact: <strong>{selectedStudent.emergency_contact_name || 'None'}</strong></div>
+                  <div>Emergency phone: <strong>{selectedStudent.emergency_contact_phone || '—'}</strong></div>
+                  <div>Insurance: <strong>{selectedStudent.insurance_details || '—'}</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setSelectedStudent(null)}
+                className="px-4 py-2 rounded-xl bg-[#4C8BF5] text-white font-medium text-xs cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {openInvoiceId && (() => {
+        const invoice = invoices.find((entry) => entry.id === openInvoiceId);
+        return invoice ? (
+          <InvoiceBillDialog
+            invoice={invoice}
+            requestId={invoice.customer_request_number || undefined}
+            sidePanel
+            userRole={userRole}
+            onClose={() => setOpenInvoiceId(null)}
+            onSave={async (invoiceId, changes) => {
+              await onUpdateInvoice(invoiceId, changes);
+              await onRefresh();
+            }}
+            onRecordPayment={() => undefined}
+            onAdjustPayment={() => undefined}
+          />
+        ) : null;
+      })()}
+    </div>
+  );
+};
