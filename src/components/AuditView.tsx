@@ -1,3 +1,4 @@
+import { ErpSelect } from './ui/erp-select';
 import React, { useState } from 'react';
 import { AuditLog, UserRole } from '../types';
 import { Language, translations } from '../i18n';
@@ -84,7 +85,7 @@ export const AuditView: React.FC<AuditViewProps> = ({
       </div>
 
       {/* Filter and Search */}
-      <div className="flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-[#1E293B] p-3 rounded-2xl border border-[#E8EEF7] dark:border-slate-800 shadow-xs">
+      <div className="erp-card flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-[#1E293B] p-3 rounded-2xl border border-[#E8EEF7] dark:border-slate-800 shadow-xs">
         <div className="relative flex-1 w-full">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -96,7 +97,7 @@ export const AuditView: React.FC<AuditViewProps> = ({
           />
         </div>
 
-        <select
+        <ErpSelect
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
           className="bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-700 dark:text-slate-300 focus:outline-none focus:border-[#4C8BF5] w-full sm:w-auto"
@@ -106,11 +107,11 @@ export const AuditView: React.FC<AuditViewProps> = ({
           <option value="FINANCE">Invoices & Payments</option>
           <option value="PAYROLL">Payroll Approvals</option>
           <option value="HEALTH">Medical Waivers</option>
-        </select>
+        </ErpSelect>
       </div>
 
       {/* Logs Table */}
-      <div className="bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+      <div className="erp-card bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
             <thead className="bg-[#F4F6FA] dark:bg-[#071424] text-[#28334E] dark:text-slate-300 font-bold border-b border-[#E8EEF7] dark:border-slate-800 uppercase tracking-wider text-[11px]">

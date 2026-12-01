@@ -1,3 +1,5 @@
+import { ErpSelect } from './ui/erp-select';
+import { PhoneNumberInput } from './ui/phone-number-input';
 import React, { useState } from 'react';
 import { User, UserRole } from '../types';
 import { Language, translations } from '../i18n';
@@ -44,7 +46,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
     role: 'instructor' as UserRole,
     phone: '',
     languages: ['English'],
-    certifications: ['AIDA Instructor', 'First Aid EFR'],
+    certifications: ['SSI Instructor', 'SSI React Right Instructor'],
     monthly_salary: 950,
     hourly_rate: 25,
     session_commission: 35,
@@ -64,7 +66,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
         role: 'instructor',
         phone: '',
         languages: ['English'],
-        certifications: ['AIDA Instructor', 'First Aid EFR'],
+        certifications: ['SSI Instructor', 'SSI React Right Instructor'],
         monthly_salary: 950,
         hourly_rate: 25,
         session_commission: 35,
@@ -112,7 +114,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
           return (
             <div
               key={u.id}
-              className="p-5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 hover:border-[#4C8BF5]/40 transition-all flex flex-col justify-between space-y-4 shadow-xs"
+              className="erp-card p-5 rounded-2xl bg-white dark:bg-[#1E293B] border border-[#E8EEF7] dark:border-slate-800 hover:border-[#4C8BF5]/40 transition-all flex flex-col justify-between space-y-4 shadow-xs"
             >
               <div className="space-y-3">
                 {/* Header Profile */}
@@ -256,7 +258,7 @@ export const StaffView: React.FC<StaffViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Assigned Role *</label>
-                  <select
+                  <ErpSelect
                     value={newStaff.role}
                     onChange={(e) => setNewStaff({ ...newStaff, role: e.target.value as UserRole })}
                     className="w-full bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
@@ -268,16 +270,16 @@ export const StaffView: React.FC<StaffViewProps> = ({
                     <option value="hr">Human Resources</option>
                     <option value="equipment_manager">Equipment Manager</option>
                     <option value="owner">Center Owner</option>
-                  </select>
+                  </ErpSelect>
                 </div>
                 <div>
                   <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">Phone / WhatsApp</label>
-                  <input
-                    type="text"
+                  <PhoneNumberInput
+                    aria-label="Staff phone or WhatsApp"
                     value={newStaff.phone}
-                    onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
-                    placeholder="+20 100..."
-                    className="w-full bg-[#F4F6FA] dark:bg-[#071322] border border-[#E8EEF7] dark:border-slate-800 rounded-lg p-2 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
+                    onChange={(phone) => setNewStaff({ ...newStaff, phone })}
+                    placeholder="Phone number"
+                    className="w-full"
                   />
                 </div>
               </div>

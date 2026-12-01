@@ -144,7 +144,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Dropdown Menu */}
             {roleMenuOpen && (
               <div
-                className="absolute right-0 mt-2 w-80 bg-[#0c1e36] border border-cyan-800/50 rounded-xl shadow-2xl p-2 z-50 text-slate-200"
+                className="erp-dropdown-menu absolute right-0 mt-2 w-80 p-2 z-50"
                 onClick={() => setRoleMenuOpen(false)}
               >
                 <div className="px-3 py-2 border-b border-cyan-900/50 mb-2">
@@ -167,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
                           onRoleSwitch(dr.role);
                           setRoleMenuOpen(false);
                         }}
-                        className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
+                        className={`erp-dropdown-item w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-cyan-600/30 text-white font-semibold border border-cyan-500/50'
                             : 'hover:bg-slate-800/80 text-slate-300'

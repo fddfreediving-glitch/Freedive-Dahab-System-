@@ -1,32 +1,91 @@
-import React, { useState } from 'react';
-import { Student, Inquiry, UserRole } from '../types';
-import { Language, translations } from '../i18n';
-import {
-  Users,
-  Search,
-  Plus,
-  Filter,
-  Calendar as CalendarIcon,
-  MoreHorizontal,
-  Mail,
-  Phone,
-  ShieldCheck,
-  Lock,
-  X,
-  ChevronDown,
-  Check,
-} from 'lucide-react';
+import { ErpDateTimePicker } from './ui/date-time-picker';
+import { ErpSelect } from './ui/erp-select';
+import { PhoneNumberInput } from './ui/phone-number-input';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Student, Inquiry, StudentRegistrationInput, UserRole, Invoice, InvoiceUpdateInput, PosCatalogItem } from '../types';
+import { Search, Plus, X, ShieldCheck, Lock, UserRoundPlus, Pencil, Check } from 'lucide-react';
+import { CustomerInvoiceDraft, CustomerInvoiceDraftPayload } from './CustomerInvoiceDraft';
+import { StudentRegistrationPage } from './StudentRegistrationPage';
+import { InvoiceBillDialog } from './InvoiceBillDialog';
+
+const formatShortDate = (value?: string | null) =>
+  value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '—';
+
+const formatLocalDateTime = (value?: string | null) =>
+  value
+    ? new Date(`${value}:00`).toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
+
+const formatEuro = (value?: number | null) =>
+  new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+    .format(value ?? 0);
+
+const activitySummary = (student: Student) => {
+  const titles = Array.from(new Set((student.activities ?? []).map((activity) => activity.title)));
+  if (titles.length === 0) return '—';
+  if (titles.length <= 2) return titles.join(', ');
+  return `${titles.slice(0, 2).join(', ')} +${titles.length - 2}`;
+};
+
+interface CustomerRecordUpdate {
+  first_name: string;
+  last_name: string;
+  email: string;
+  whatsapp: string | null;
+  arrival_date: string | null;
+  departure_date: string | null;
+  needs_accommodation: number;
+  needs_airport_transfer: number;
+  flight_number: string | null;
+  airline_name: string | null;
+  flight_arrival_at: string | null;
+  transportation_requirements: string | null;
+  hotel_name: string | null;
+  assigned_driver: string | null;
+  notes: string | null;
+}
+
+interface CustomerRowDraft {
+  details: CustomerRecordUpdate;
+  items: NonNullable<Invoice['items']>;
+  transfer_status: Student['transfer_status'] | '';
+}
+
+type MedicalClearanceStatus = 'unknown' | 'cleared' | 'physician_approved';
+function isMedicalClearanceStatus(value: string): value is MedicalClearanceStatus {
+  return ['unknown', 'cleared', 'physician_approved'].includes(value);
+}
+
+const CLEARANCE_LABEL: Record<MedicalClearanceStatus, string> = {
+  unknown: 'Unknown / not cleared',
+  cleared: 'Cleared',
+  physician_approved: 'Physician approved',
+};
 
 interface StudentsCrmViewProps {
   students: Student[];
   inquiries: Inquiry[];
   userRole: UserRole;
   onRefresh: () => void;
-  onRegisterStudent: (studentData: any) => Promise<void>;
   onUpdateWaiver: (studentId: string, signed: boolean, notes?: string) => Promise<void>;
+  onUpdateMedicalClearance: (studentId: string, status: MedicalClearanceStatus) => Promise<void>;
+  onUpdateStay: (studentId: string, details: CustomerRecordUpdate) => Promise<void>;
+  onUpdateInvoice: (invoiceId: string, changes: InvoiceUpdateInput) => Promise<void>;
   onCreateInquiry: (inquiryData: any) => Promise<void>;
   onUpdateInquiryStatus: (inquiryId: string, status: string) => Promise<void>;
-  lang: Language;
+  lang: string;
+  invoices: Invoice[];
+  catalogItems: PosCatalogItem[];
+  onCreateCustomerInvoice: (payload: CustomerInvoiceDraftPayload) => Promise<void>;
+  onRegisterStudent: (student: StudentRegistrationInput) => Promise<void>;
+  onRecordDeposit: (invoice: Invoice, amount: number, paymentDate: string) => Promise<void>;
+  onUpdateValidation: (studentId: string, values: { whatsapp_status?: Student['whatsapp_status']; transfer_status?: Student['transfer_status'] }) => Promise<void>;
 }
 
 export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
@@ -34,665 +93,497 @@ export const StudentsCrmView: React.FC<StudentsCrmViewProps> = ({
   inquiries,
   userRole,
   onRefresh,
-  onRegisterStudent,
   onUpdateWaiver,
-  onCreateInquiry,
-  onUpdateInquiryStatus,
-  lang,
+  onUpdateMedicalClearance,
+  onUpdateStay,
+  onUpdateInvoice,
+  invoices,
+  catalogItems,
+  onCreateCustomerInvoice,
+  onRegisterStudent,
+  onRecordDeposit,
+  onUpdateValidation,
 }) => {
-  const t = translations[lang];
+  const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
 
-  // Filters from Reference Picture
-  const [selectedLeadStatus, setSelectedLeadStatus] = useState<string>('All');
-  const [selectedStage, setSelectedStage] = useState<string>('Any stage');
-  const [selectedRows, setSelectedRows] = useState<Record<string, boolean>>({
-    'std-sample-1': true, // Pre-checked sample like in the reference picture
-  });
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [rowsPerPage, setRowsPerPage] = useState<number>(10);
-
-  // Modal states
-  const [isCreateContactModalOpen, setIsCreateContactModalOpen] = useState(false);
+  const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
+  const [isRegisteringStudent, setIsRegisteringStudent] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [rowDraft, setRowDraft] = useState<CustomerRowDraft | null>(null);
+  const [rowSaving, setRowSaving] = useState(false);
+  const [rowEditError, setRowEditError] = useState<{ studentId: string; message: string } | null>(null);
+  const [identityForm, setIdentityForm] = useState({ first_name: '', last_name: '', email: '' });
+  const [stayForm, setStayForm] = useState({
+    whatsapp: '',
+    arrival_date: '',
+    departure_date: '',
+    needs_accommodation: false,
+    needs_airport_transfer: false,
+    flight_number: '',
+    airline_name: '',
+    flight_arrival_at: '',
+    transportation_requirements: '',
+    hotel_name: '',
+    assigned_driver: '',
+    notes: '',
+  });
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-
-  // New Student / Contact Form state
-  const [newContact, setNewContact] = useState({
-    first_name: '',
-    last_name: '',
-    email: '',
-    phone: '',
-    company_agency: 'AIDA',
-    lead_status: 'New',
-    certification_level: 'Freediver',
-    total_depth_pb: 0,
-    medical_waiver_signed: false,
-    medical_notes: '',
-  });
+  const [depositInvoiceId, setDepositInvoiceId] = useState<string | null>(null);
+  const [depositAmountInput, setDepositAmountInput] = useState('');
+  const [depositDateInput, setDepositDateInput] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
+  const [depositSaving, setDepositSaving] = useState(false);
+  const [depositError, setDepositError] = useState<string | null>(null);
+  const [validationSavingId, setValidationSavingId] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<{ studentId: string; message: string } | null>(null);
+  const [invoiceCreated, setInvoiceCreated] = useState(false);
+  const [openInvoiceId, setOpenInvoiceId] = useState<string | null>(null);
 
   const isHealthAuthorized = ['owner', 'operations_manager', 'hr'].includes(userRole);
+  const canEditWaiver = ['owner', 'operations_manager', 'front_desk_crm'].includes(userRole);
 
-  // Sample contacts mapped for high visual fidelity with the reference picture
-  const sampleContacts = [
-    {
-      id: 'std-sample-0',
-      name: 'Wendy Edwards',
-      company: 'Starbucks',
-      status: 'New',
-      email: 'brad.wheeler@example.com',
-      phone: '(414) 555-0132',
-    },
-    {
-      id: 'std-sample-1',
-      name: 'Brandie Jones',
-      company: 'Gillette',
-      status: 'New',
-      email: 'robert.castro@example.com',
-      phone: '(319) 555-0115',
-    },
-    {
-      id: 'std-sample-2',
-      name: 'Audrey Edwards',
-      company: 'Johnson & Johnson',
-      status: 'New',
-      email: 'lillie.daniels@example.com',
-      phone: '(225) 555-0118',
-    },
-    {
-      id: 'std-sample-3',
-      name: 'Debra Bell',
-      company: 'Apple',
-      status: 'Trial',
-      email: 'sara.cruz@example.com',
-      phone: '—',
-    },
-    {
-      id: 'std-sample-4',
-      name: 'Angel Hawkins',
-      company: "McDonald's",
-      status: 'Trial',
-      email: 'wesley.white@example.com',
-      phone: '(208) 555-0112',
-    },
-    {
-      id: 'std-sample-5',
-      name: 'Leslie Watson',
-      company: 'General Electric',
-      status: 'Cannot contact',
-      email: 'grace.soto@example.com',
-      phone: '(629) 555-0129',
-    },
-    {
-      id: 'std-sample-6',
-      name: 'Cameron Wilson',
-      company: 'Mitsubishi',
-      status: 'Cannot contact',
-      email: '—',
-      phone: '—',
-    },
-    {
-      id: 'std-sample-7',
-      name: 'Ralph Cooper',
-      company: 'Ferrari',
-      status: 'Lost',
-      email: '—',
-      phone: '—',
-    },
-    {
-      id: 'std-sample-8',
-      name: 'Ricardo Flores',
-      company: 'Sony',
-      status: 'Lost',
-      email: '—',
-      phone: '—',
-    },
-    {
-      id: 'std-sample-9',
-      name: 'Shane Henry',
-      company: 'Bank of America',
-      status: 'Lost',
-      email: '—',
-      phone: '—',
-    },
-  ];
+  const customerStudents = useMemo(() => {
+    const customerIds = new Set(invoices.map((invoice) => invoice.student_id));
+    return students.filter((student) => customerIds.has(student.id) || Boolean(student.activities?.length));
+  }, [students, invoices]);
 
-  // Merge real database students with presentation items
-  const combinedContacts = [
-    ...students.map((s) => ({
-      id: s.id,
-      name: `${s.first_name} ${s.last_name}`,
-      company: s.certification_agency || 'Freedive Dahab',
-      status: s.status === 'active' ? 'New' : s.medical_waiver_signed ? 'Trial' : 'Cannot contact',
-      email: s.email,
-      phone: s.phone || '—',
-      studentObj: s,
-    })),
-    ...sampleContacts,
-  ];
+  const filteredStudents = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return customerStudents.filter((student) => {
+      if (!term) return true;
+      const haystack = [
+        student.first_name,
+        student.last_name,
+        student.email,
+        student.phone,
+        student.whatsapp,
+        student.flight_number,
+        student.airline_name,
+        student.transportation_requirements,
+        student.hotel_name,
+        student.assigned_driver,
+        student.notes,
+        student.certification_agency,
+        student.certification_level,
+        ...(student.activities ?? []).map((activity) => activity.title),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(term);
+    });
+  }, [customerStudents, search]);
 
-  // Filter contacts by status
-  const displayedContacts = combinedContacts.filter((c) => {
-    if (selectedLeadStatus === 'All') return true;
-    return c.status.toLowerCase() === selectedLeadStatus.toLowerCase();
-  });
+  const pageCount = Math.max(1, Math.ceil(filteredStudents.length / rowsPerPage));
+  const safePage = Math.min(currentPage, pageCount);
+  const pageStart = (safePage - 1) * rowsPerPage;
+  const pageRows = filteredStudents.slice(pageStart, pageStart + rowsPerPage);
 
-  const toggleSelectRow = (id: string) => {
-    setSelectedRows((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
-  };
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, rowsPerPage]);
 
-  const handleCreateContactSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError(null);
+  const handleMedicalClearanceChange = async (status: MedicalClearanceStatus) => {
+    if (!selectedStudent) return;
     setSubmitting(true);
+    setFormError(null);
     try {
-      await onRegisterStudent({
-        first_name: newContact.first_name,
-        last_name: newContact.last_name,
-        email: newContact.email,
-        phone: newContact.phone,
-        certification_agency: newContact.company_agency,
-        certification_level: newContact.certification_level,
-        total_depth_pb: newContact.total_depth_pb,
-        medical_waiver_signed: newContact.medical_waiver_signed,
-        medical_notes: newContact.medical_notes,
-      });
-      setIsCreateContactModalOpen(false);
-      setNewContact({
-        first_name: '',
-        last_name: '',
-        email: '',
-        phone: '',
-        company_agency: 'AIDA',
-        lead_status: 'New',
-        certification_level: 'Freediver',
-        total_depth_pb: 0,
-        medical_waiver_signed: false,
-        medical_notes: '',
-      });
+      await onUpdateMedicalClearance(selectedStudent.id, status);
+      setSelectedStudent({ ...selectedStudent, medical_clearance_status: status });
       await onRefresh();
     } catch (err: any) {
-      setFormError(err.message || 'Failed to create contact');
+      setFormError(err.message || 'Failed to update medical clearance');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleWaiverToggle = async () => {
+    if (!selectedStudent) return;
+    const nextSigned = !selectedStudent.medical_waiver_signed;
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      await onUpdateWaiver(selectedStudent.id, nextSigned);
+      setSelectedStudent({
+        ...selectedStudent,
+        medical_waiver_signed: nextSigned ? 1 : 0,
+        medical_waiver_date: nextSigned ? new Date().toISOString().slice(0, 10) : undefined,
+      });
+      await onRefresh();
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to update the waiver');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openStudentRecord = (student: Student) => {
+    setFormError(null);
+    setSelectedStudent(student);
+    setIdentityForm({ first_name: student.first_name, last_name: student.last_name, email: student.email });
+    setStayForm({
+      whatsapp: student.whatsapp ?? '',
+      arrival_date: student.arrival_date ?? '',
+      departure_date: student.departure_date ?? '',
+      needs_accommodation: Boolean(student.needs_accommodation),
+      needs_airport_transfer: Boolean(student.needs_airport_transfer),
+      flight_number: student.flight_number ?? '',
+      airline_name: student.airline_name ?? '',
+      flight_arrival_at: student.flight_arrival_at ?? '',
+      transportation_requirements: student.transportation_requirements ?? '',
+      hotel_name: student.hotel_name ?? '',
+      assigned_driver: student.assigned_driver ?? '',
+      notes: student.notes ?? '',
+    });
+  };
+
+  const beginRowEdit = (student: Student, invoice?: Invoice) => {
+    setRowEditError(null);
+    setEditingCustomerId(student.id);
+    setRowDraft({
+      details: {
+        first_name: student.first_name,
+        last_name: student.last_name,
+        email: student.email,
+        whatsapp: student.whatsapp ?? null,
+        arrival_date: student.arrival_date ?? null,
+        departure_date: student.departure_date ?? null,
+        needs_accommodation: student.needs_accommodation ? 1 : 0,
+        needs_airport_transfer: student.needs_airport_transfer ? 1 : 0,
+        flight_number: student.flight_number ?? null,
+        airline_name: student.airline_name ?? null,
+        flight_arrival_at: student.flight_arrival_at ?? null,
+        transportation_requirements: student.transportation_requirements ?? null,
+        hotel_name: student.hotel_name ?? null,
+        assigned_driver: student.assigned_driver ?? null,
+        notes: student.notes ?? null,
+      },
+      items: (invoice?.items ?? []).map((item) => ({ ...item })),
+      transfer_status: student.transfer_status || (student.needs_airport_transfer ? 'required' : 'not_required'),
+    });
+  };
+
+  const cancelRowEdit = () => {
+    setEditingCustomerId(null);
+    setRowDraft(null);
+    setRowEditError(null);
+  };
+
+  const saveCustomerRow = async (student: Student, invoice?: Invoice) => {
+    if (!rowDraft) return;
+    const details = rowDraft.details;
+    if (!details.first_name.trim() || !details.last_name.trim()) {
+      setRowEditError({ studentId: student.id, message: 'Enter both the customer’s first and last name.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email.trim())) {
+      setRowEditError({ studentId: student.id, message: 'Enter a valid customer email address.' });
+      return;
+    }
+    if (details.arrival_date && details.departure_date && details.departure_date < details.arrival_date) {
+      setRowEditError({ studentId: student.id, message: 'Check-out date cannot be before the arrival date.' });
+      return;
+    }
+    setRowSaving(true);
+    setRowEditError(null);
+    let savedPart = false;
+    try {
+      if (invoice && canRecordDeposit) {
+        const changes: InvoiceUpdateInput = {
+          issue_date: invoice.issue_date,
+          due_date: invoice.due_date,
+          tax_rate: invoice.tax_rate,
+          notes: invoice.notes ?? '',
+          items: rowDraft.items.map((item) => ({
+            category: item.category || 'other',
+            description: item.description.trim(),
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+            check_in_date: item.category === 'accommodation' ? (details.arrival_date || item.check_in_date || undefined) : (item.check_in_date || undefined),
+            check_out_date: item.category === 'accommodation' ? (details.departure_date || item.check_out_date || undefined) : (item.check_out_date || undefined),
+            service_start_date: item.service_start_date || null,
+            service_start_time: item.service_start_time || null,
+          })),
+        };
+        const original = (invoice.items ?? []).map((item) => ({
+          category: item.category || 'other', description: item.description, quantity: item.quantity,
+          unit_price: item.unit_price,
+          check_in_date: item.category === 'accommodation' ? (details.arrival_date || item.check_in_date || undefined) : (item.check_in_date || undefined),
+          check_out_date: item.category === 'accommodation' ? (details.departure_date || item.check_out_date || undefined) : (item.check_out_date || undefined),
+          service_start_date: item.service_start_date || null,
+          service_start_time: item.service_start_time || null,
+        }));
+        if (JSON.stringify(changes.items) !== JSON.stringify(original)) {
+          await onUpdateInvoice(invoice.id, changes);
+          savedPart = true;
+        }
+      }
+      await onUpdateStay(student.id, {
+        ...details,
+        first_name: details.first_name.trim(),
+        last_name: details.last_name.trim(),
+        email: details.email.trim(),
+        whatsapp: details.whatsapp?.trim() || null,
+        flight_number: details.flight_number?.trim() || null,
+        airline_name: details.airline_name?.trim() || null,
+        transportation_requirements: details.transportation_requirements?.trim() || null,
+        hotel_name: details.hotel_name?.trim() || null,
+        assigned_driver: details.assigned_driver?.trim() || null,
+        notes: details.notes?.trim() || null,
+      });
+      savedPart = true;
+      const oldTransfer = student.transfer_status || (student.needs_airport_transfer ? 'required' : 'not_required');
+      if (rowDraft.transfer_status !== oldTransfer) {
+        await onUpdateValidation(student.id, { transfer_status: rowDraft.transfer_status || 'not_required' });
+      }
+      await onRefresh();
+      cancelRowEdit();
+    } catch (error) {
+      await onRefresh();
+      setRowEditError({
+        studentId: student.id,
+        message: `${savedPart ? 'Some row changes were saved. ' : ''}${error instanceof Error ? error.message : 'Could not save this customer row.'}`,
+      });
+    } finally {
+      setRowSaving(false);
+    }
+  };
+
+  const handleStaySave = async () => {
+    if (!selectedStudent) return;
+    if (!identityForm.first_name.trim() || !identityForm.last_name.trim()) {
+      setFormError('Enter both the customer’s first and last name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identityForm.email.trim())) {
+      setFormError('Enter a valid customer email address.');
+      return;
+    }
+    if (stayForm.arrival_date && stayForm.departure_date && stayForm.departure_date < stayForm.arrival_date) {
+      setFormError('Check-out date cannot be before the arrival date.');
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      const details: CustomerRecordUpdate = {
+        first_name: identityForm.first_name.trim(),
+        last_name: identityForm.last_name.trim(),
+        email: identityForm.email.trim(),
+        whatsapp: stayForm.whatsapp.trim() || null,
+        arrival_date: stayForm.arrival_date || null,
+        departure_date: stayForm.departure_date || null,
+        needs_accommodation: stayForm.needs_accommodation ? 1 : 0,
+        needs_airport_transfer: stayForm.needs_airport_transfer ? 1 : 0,
+        flight_number: stayForm.flight_number.trim() || null,
+        airline_name: stayForm.airline_name.trim() || null,
+        flight_arrival_at: stayForm.flight_arrival_at || null,
+        transportation_requirements: stayForm.transportation_requirements.trim() || null,
+        hotel_name: stayForm.hotel_name.trim() || null,
+        assigned_driver: stayForm.assigned_driver.trim() || null,
+        notes: stayForm.notes.trim() || null,
+      };
+      await onUpdateStay(selectedStudent.id, details);
+      setSelectedStudent({
+        ...selectedStudent,
+        first_name: details.first_name,
+        last_name: details.last_name,
+        email: details.email,
+        whatsapp: details.whatsapp ?? undefined,
+        arrival_date: details.arrival_date ?? undefined,
+        departure_date: details.departure_date ?? undefined,
+        needs_accommodation: details.needs_accommodation,
+        needs_airport_transfer: details.needs_airport_transfer,
+        flight_number: details.flight_number ?? undefined,
+        airline_name: details.airline_name ?? undefined,
+        flight_arrival_at: details.flight_arrival_at ?? undefined,
+        transportation_requirements: details.transportation_requirements ?? undefined,
+        hotel_name: details.hotel_name ?? undefined,
+        assigned_driver: details.assigned_driver ?? undefined,
+        notes: details.notes ?? undefined,
+      });
+      await onRefresh();
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to save the trip details');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const firstRow = filteredStudents.length === 0 ? 0 : pageStart + 1;
+  const lastRow = Math.min(pageStart + rowsPerPage, filteredStudents.length);
+  const canRecordDeposit = ['owner', 'finance'].includes(userRole);
+  const canEditCustomerDetails = ['owner', 'finance', 'operations_manager', 'front_desk_crm'].includes(userRole);
+
+  const saveValidation = async (studentId: string, values: { whatsapp_status?: Student['whatsapp_status']; transfer_status?: Student['transfer_status'] }) => {
+    setValidationSavingId(studentId);
+    setValidationError(null);
+    try {
+      await onUpdateValidation(studentId, values);
+      await onRefresh();
+    } catch (error) {
+      setValidationError({ studentId, message: error instanceof Error ? error.message : 'Could not save this status.' });
+    } finally {
+      setValidationSavingId(null);
+    }
+  };
+
+  const handleDepositSave = async (invoice: Invoice) => {
+    const amount = Number(depositAmountInput);
+    const balance = Math.max(0, invoice.total_amount - invoice.paid_amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > balance) {
+      setDepositError(`Enter an amount greater than zero and no more than ${new Intl.NumberFormat('en', { style: 'currency', currency: invoice.currency }).format(balance)}.`);
+      return;
+    }
+    setDepositSaving(true);
+    setDepositError(null);
+    try {
+      await onRecordDeposit(invoice, amount, depositDateInput);
+      setDepositInvoiceId(null);
+      setDepositAmountInput('');
+    } catch (error) {
+      setDepositError(error instanceof Error ? error.message : 'Could not record the deposit.');
+    } finally {
+      setDepositSaving(false);
+    }
+  };
+
+  if (isRegisteringStudent) {
+    return (
+      <StudentRegistrationPage
+        userRole={userRole}
+        onRegister={onRegisterStudent}
+        onCancel={() => setIsRegisteringStudent(false)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* 2-Column Layout Matching the Top Screen in Reference Picture */}
-      <div className="flex flex-col lg:flex-row gap-6 items-start">
-        {/* LEFT COLUMN: Sub-filter panel matching "FILTER" in reference */}
-        <div className="w-full lg:w-64 bg-white dark:bg-[#1E293B] rounded-2xl p-5 border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] space-y-6 shrink-0">
-          {/* Filter Header with Funnel Icon */}
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <Filter className="w-4 h-4 text-[#4C8BF5]" />
-            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-white">
-              FILTER
-            </span>
-          </div>
-
-          {/* Section 1: LEAD STATUS */}
-          <div className="space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-              LEAD STATUS
+      <section className="w-full space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 pb-1">
+            <div>
+              <h1 className="text-2xl font-extrabold text-[#28334E] dark:text-white tracking-tight">Customers</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Customer records — {customerStudents.length} {customerStudents.length === 1 ? 'record' : 'records'} with saved invoices or activities.
+              </p>
             </div>
-            <div className="space-y-1 text-xs">
-              {[
-                { label: 'All', count: 148 },
-                { label: 'New', count: 17, isGreen: true },
-                { label: 'Trial', count: 54 },
-                { label: 'Cannot contact', count: 24 },
-                { label: 'Lost', count: 53 },
-              ].map((item) => {
-                const isSelected = selectedLeadStatus === item.label;
-                return (
-                  <button
-                    key={item.label}
-                    onClick={() => setSelectedLeadStatus(item.label)}
-                    className={`w-full text-left rtl:text-right py-1.5 px-2 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'font-bold text-[#4C8BF5] bg-blue-50/70 dark:bg-blue-950/40'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    <span className="text-[11px] text-slate-400">({item.count})</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Section 2: CREATED AT */}
-          <div className="space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-              CREATED AT
-            </div>
-            <button className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800/60 text-xs text-slate-700 dark:text-slate-300 cursor-pointer hover:border-[#4C8BF5] transition-colors">
-              <span>From - To</span>
-              <CalendarIcon className="w-3.5 h-3.5 text-slate-400" />
-            </button>
-          </div>
-
-          {/* Section 3: IN STAGE */}
-          <div className="space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-              IN STAGE
-            </div>
-            <div className="space-y-1 text-xs">
-              {[
-                { label: 'Any stage', count: 148 },
-                { label: 'Need to contact', count: 13 },
-                { label: 'Currently in contact', count: 56 },
-                { label: 'Follow-Up', count: 42 },
-                { label: 'Contract signed', count: 24 },
-                { label: 'Closed', count: 13 },
-              ].map((item) => {
-                const isSelected = selectedStage === item.label;
-                return (
-                  <button
-                    key={item.label}
-                    onClick={() => setSelectedStage(item.label)}
-                    className={`w-full text-left rtl:text-right py-1.5 px-2 rounded-lg flex items-center justify-between transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'font-bold text-[#4C8BF5] bg-blue-50/70 dark:bg-blue-950/40'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <span className="truncate">{item.label}</span>
-                    <span className="text-[11px] text-slate-400 shrink-0 ml-1">
-                      ({item.count})
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: Table Area matching "Contacts" in reference */}
-        <div className="flex-1 w-full space-y-4">
-          {/* Top Bar with Title "Contacts" & "+ CREATE CONTACT" button */}
-          <div className="flex items-center justify-between pb-1">
-            <h1 className="text-2xl font-extrabold text-[#28334E] dark:text-white tracking-tight">
-              Contacts
-            </h1>
-
-            <button
-              onClick={() => setIsCreateContactModalOpen(true)}
-              className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#4C8BF5] hover:bg-[#3B7BE8] text-white font-semibold text-xs shadow-md shadow-blue-500/25 cursor-pointer transition-all active:scale-[0.98]"
+            <div className="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto"><label htmlFor="customer-search" className="sr-only">Search customers</label><div className="relative min-w-[240px] flex-1 sm:flex-none"><Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" /><input id="customer-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, email, phone" className="min-h-10 w-full rounded-lg border border-[#E2E8F0] bg-white pl-9 pr-3 text-xs text-slate-900 focus:border-[#4C8BF5] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></div><button
+              type="button"
+              onClick={() => { setIsCreatingCustomer(false); setIsRegisteringStudent(true); }}
+              disabled={isCreatingCustomer}
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#4C8BF5] px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
             >
-              <span>CREATE CONTACT</span>
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
+              Register Student
+              <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
+            </button></div>
 
-          {/* Table Container */}
-          <div className="bg-white dark:bg-[#1E293B] rounded-2xl border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] overflow-hidden">
+          </div>
+          {invoiceCreated && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">Customer saved and invoice created. It is linked to the customer below.</p>}
+
+          <div className="erp-card erp-card--sky rounded-2xl border border-[#E8EEF7] dark:border-slate-800 shadow-[0_2px_12px_rgba(40,51,78,0.02)] overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left rtl:text-right text-xs">
+              <table className="min-w-[2300px] w-full text-left rtl:text-right text-xs">
                 <thead>
                   <tr className="border-b border-[#E8EEF7] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-800/50 text-[10px] font-bold text-[#4C8BF5] uppercase tracking-wider">
-                    <th className="py-3 px-4 w-10 text-center">
-                      <input
-                        type="checkbox"
-                        className="rounded border-slate-300 text-[#4C8BF5] focus:ring-[#4C8BF5]"
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          const nextRows: Record<string, boolean> = {};
-                          displayedContacts.forEach((c) => {
-                            nextRows[c.id] = checked;
-                          });
-                          setSelectedRows(nextRows);
-                        }}
-                      />
-                    </th>
-                    <th className="py-3.5 px-4 font-bold">NAME</th>
-                    <th className="py-3.5 px-4 font-bold">COMPANY</th>
-                    <th className="py-3.5 px-4 font-bold">LEAD STATUS</th>
-                    <th className="py-3.5 px-4 font-bold">EMAIL</th>
-                    <th className="py-3.5 px-4 font-bold">PHONE NUMBER</th>
-                    <th className="py-3.5 px-4 text-center font-bold">•••</th>
+                    <th scope="col" className="sticky left-0 z-10 bg-[#F8FAFC] px-2 py-3.5 dark:bg-slate-800/80"><button type="button" onClick={() => setIsCreatingCustomer(true)} disabled={isCreatingCustomer || !['owner', 'finance'].includes(userRole)} title={!['owner', 'finance'].includes(userRole) ? 'Customer and invoice creation is restricted to Finance roles' : 'Add an empty customer row'} aria-label="Add empty customer row" className="rounded-md bg-blue-600 p-1.5 text-white hover:bg-blue-700 disabled:opacity-40"><Plus size={16} /></button></th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Date</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Customer Name &amp; Email</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">WhatsApp</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Item / Description</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Course Start Date</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Accommodation / Room / Dates</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Arrival &amp; Check-out</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Transportation</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 text-right font-bold">Deposit</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 text-right font-bold">Due Payment</th>
+                    <th scope="col" className="whitespace-nowrap py-3.5 px-4 font-bold">Comments</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F5F9] dark:divide-slate-800/80">
-                  {displayedContacts.map((contact) => {
-                    const isChecked = !!selectedRows[contact.id];
-
-                    // Status style badge matching the reference picture
-                    const statusClass =
-                      contact.status === 'New'
-                        ? 'text-emerald-500 font-bold'
-                        : contact.status === 'Trial'
-                        ? 'text-[#28334E] dark:text-slate-200 font-semibold'
-                        : contact.status === 'Cannot contact'
-                        ? 'text-[#60A5FA] dark:text-sky-400 font-medium'
-                        : 'text-rose-500 font-bold';
-
-                    return (
-                      <tr
-                        key={contact.id}
-                        className={`hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors ${
-                          isChecked ? 'bg-blue-50/30 dark:bg-blue-950/20' : ''
-                        }`}
-                      >
-                        {/* Checkbox column */}
-                        <td className="py-3.5 px-4 text-center">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleSelectRow(contact.id)}
-                            className="rounded border-slate-300 text-[#4C8BF5] focus:ring-[#4C8BF5] cursor-pointer"
-                          />
-                        </td>
-
-                        {/* Name column */}
-                        <td className="py-3.5 px-4 font-semibold text-[#28334E] dark:text-white">
-                          <button
-                            onClick={() => {
-                              if ('studentObj' in contact) {
-                                setSelectedStudent((contact as any).studentObj);
-                              }
-                            }}
-                            className="text-left rtl:text-right hover:text-[#4C8BF5] transition-colors cursor-pointer"
-                          >
-                            {contact.name}
-                          </button>
-                        </td>
-
-                        {/* Company / Agency column */}
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                          {contact.company}
-                        </td>
-
-                        {/* Lead Status column with colored typography */}
-                        <td className={`py-3.5 px-4 ${statusClass}`}>
-                          {contact.status}
-                        </td>
-
-                        {/* Email column */}
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-sans">
-                          {contact.email}
-                        </td>
-
-                        {/* Phone Number column */}
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 font-sans">
-                          {contact.phone}
-                        </td>
-
-                        {/* Actions column with circular three-dots pill */}
-                        <td className="py-3.5 px-4 text-center">
-                          <button
-                            onClick={() => {
-                              if ('studentObj' in contact) {
-                                setSelectedStudent((contact as any).studentObj);
-                              }
-                            }}
-                            className="w-7 h-7 rounded-full bg-[#EEF4FF] dark:bg-slate-800 text-[#4C8BF5] hover:bg-[#4C8BF5] hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer"
-                          >
-                            <MoreHorizontal className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Bottom Pagination matching Reference Picture */}
-            <div className="flex flex-col sm:flex-row items-center justify-between p-4 border-t border-[#E8EEF7] dark:border-slate-800 text-xs text-slate-500 gap-3">
-              <div className="flex items-center gap-2">
-                <button
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                  className="px-2.5 py-1 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer disabled:opacity-40"
-                >
-                  &lt; Prev
-                </button>
-
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setCurrentPage(p)}
-                    className={`w-6 h-6 rounded flex items-center justify-center text-xs font-semibold cursor-pointer ${
-                      currentPage === p
-                        ? 'bg-[#4C8BF5] text-white shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {p}
-                  </button>
-                ))}
-
-                <button
-                  onClick={() => setCurrentPage(currentPage + 1)}
-                  className="px-2.5 py-1 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                >
-                  Next &gt;
-                </button>
-              </div>
-
-              {/* Rows per page dropdown */}
-              <div className="flex items-center gap-2 text-xs">
-                <select
-                  value={rowsPerPage}
-                  onChange={(e) => setRowsPerPage(Number(e.target.value))}
-                  className="bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-[#4C8BF5]"
-                >
-                  <option value={10}>10</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                </select>
-                <span>per page</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* CREATE CONTACT / STUDENT MODAL */}
-      {isCreateContactModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1E293B] rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-700">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">
-                Create New Contact / Student
-              </h3>
-              <button
-                onClick={() => setIsCreateContactModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateContactSubmit} className="space-y-3.5 text-xs">
-              {formError && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
-                  {formError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">
-                    First Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newContact.first_name}
-                    onChange={(e) => setNewContact({ ...newContact, first_name: e.target.value })}
-                    className="w-full bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">
-                    Last Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newContact.last_name}
-                    onChange={(e) => setNewContact({ ...newContact, last_name: e.target.value })}
-                    className="w-full bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">
-                    Email Address *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={newContact.email}
-                    onChange={(e) => setNewContact({ ...newContact, email: e.target.value })}
-                    className="w-full bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">
-                    Phone / WhatsApp
-                  </label>
-                  <input
-                    type="text"
-                    value={newContact.phone}
-                    onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
-                    className="w-full bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">
-                    Company / Freedive Agency
-                  </label>
-                  <input
-                    type="text"
-                    value={newContact.company_agency}
-                    onChange={(e) => setNewContact({ ...newContact, company_agency: e.target.value })}
-                    placeholder="e.g. AIDA, Molchanovs, Apple"
-                    className="w-full bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 dark:text-slate-400 mb-1 font-semibold">
-                    Lead Status
-                  </label>
-                  <select
-                    value={newContact.lead_status}
-                    onChange={(e) => setNewContact({ ...newContact, lead_status: e.target.value })}
-                    className="w-full bg-[#F8FAFC] dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-xl p-2.5 text-slate-900 dark:text-white focus:outline-none focus:border-[#4C8BF5]"
-                  >
-                    <option value="New">New</option>
-                    <option value="Trial">Trial</option>
-                    <option value="Cannot contact">Cannot contact</option>
-                    <option value="Lost">Lost</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="waiver_signed"
-                  checked={newContact.medical_waiver_signed}
-                  onChange={(e) => setNewContact({ ...newContact, medical_waiver_signed: e.target.checked })}
-                  className="rounded border-slate-300 text-[#4C8BF5]"
-                />
-                <label htmlFor="waiver_signed" className="text-slate-700 dark:text-slate-300 cursor-pointer font-medium">
-                  Liability waiver & medical statement verified on file
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateContactModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2.5 rounded-xl bg-[#4C8BF5] hover:bg-[#3B7BE8] text-white font-semibold cursor-pointer shadow-md shadow-blue-500/25"
-                >
-                  {submitting ? 'Creating...' : 'Create Contact'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* STUDENT DETAIL DOSSIER MODAL */}
-      {selectedStudent && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1E293B] rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  {selectedStudent.first_name} {selectedStudent.last_name}
-                </h3>
-                <p className="text-xs text-slate-400">
-                  {selectedStudent.certification_agency} {selectedStudent.certification_level} • ID: {selectedStudent.id}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedStudent(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold">Personal Best Depth</span>
-                  <div className="text-lg font-bold text-[#4C8BF5] mt-1 font-mono">
-                    {selectedStudent.total_depth_pb ? `${selectedStudent.total_depth_pb}m` : 'N/A'}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold">Medical Waiver</span>
-                  <div className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mt-1">
-                    {selectedStudent.medical_waiver_signed ? 'Signed & Cleared' : 'Signature Pending'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
-                <div className="font-semibold text-slate-900 dark:text-white">Contact Info</div>
-                <div className="text-slate-600 dark:text-slate-300 space-y-1">
-                  <div>Email: <strong>{selectedStudent.email}</strong></div>
-                  <div>Phone: <strong>{selectedStudent.phone || '—'}</strong></div>
-                  <div>Emergency Contact: <strong>{selectedStudent.emergency_contact_name || 'None'}</strong></div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                onClick={() => setSelectedStudent(null)}
-                className="px-4 py-2 rounded-xl bg-[#4C8BF5] text-white font-medium text-xs cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
+                  {isCreatingCustomer && <CustomerInvoiceDraft students={students} catalog={catalogItems} onCancel={() => setIsCreatingCustomer(false)} onSave={async (payload) => { await onCreateCustomerInvoice(payload); setIsCreatingCustomer(false); setInvoiceCreated(true); await onRefresh(); }} />}
+                  {pageRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={12} className="py-12 px-4 text-center text-slate-500 dark:text-slate-400">
+                        {customerStudents.length === 0
+                          ? 'No customer rows yet. Add a row, choose a contact, and enter their visit details.'
+                          : 'No customers match your search. Clear the search and try again.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    pageRows.map((student) => {
+                      const customerInvoices = invoices.filter((invoice) => invoice.student_id === student.id).sort((a, b) => b.issue_date.localeCompare(a.issue_date));
+                      const latestInvoice = customerInvoices.find((invoice) => invoice.status !== 'cancelled');
+                      const invoiceStartItem = latestInvoice?.items?.find((item) => item.service_start_date);
+                      const invoiceStartDate = invoiceStartItem?.service_start_date;
+                      const money = (amount: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount || 0);
+                      const whatsappStatus = student.whatsapp_status === 'contacted' ? 'contacted' : 'available';
+                      const transferStatus = student.transfer_status || (student.needs_airport_transfer ? 'required' : '');
+                      const whatsappDigits = (student.whatsapp || '').replace(/\D/g, '');
+                      const whatsappNumber = whatsappDigits.startsWith('0') ? `20${whatsappDigits.slice(1)}` : whatsappDigits.startsWith('00') ? whatsappDigits.slice(2) : whatsappDigits;
+                      const whatsappColor = whatsappStatus === 'contacted'
+                        ? 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 dark:hover:bg-emerald-900';
+                      const isEditingRow = editingCustomerId === student.id && rowDraft !== null;
+                      const rowInputClass = 'min-h-9 w-full min-w-28 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-normal text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100';
+                      const updateRowDetails = (changes: Partial<CustomerRecordUpdate>) => setRowDraft((current) => current ? { ...current, details: { ...current.details, ...changes } } : current);
+                      const updateRowItem = (itemIndex: number, changes: Partial<NonNullable<Invoice['items']>[number]>) => setRowDraft((current) => current ? { ...current, items: current.items.map((item, index) => index === itemIndex ? { ...item, ...changes } : item) } : current);
+                      return (
+                        <React.Fragment key={student.id}>
+                        <tr className={isEditingRow ? 'bg-blue-50/70 dark:bg-blue-950/20' : 'hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors'}>
+                          <td className="sticky left-0 z-[1] bg-white px-2 dark:bg-[#1E293B]">
+                            {isEditingRow ? <div className="flex flex-col gap-1"><button type="button" onClick={() => void saveCustomerRow(student, latestInvoice)} disabled={rowSaving} aria-label={`Save customer row for ${student.first_name} ${student.last_name}`} title="Save row" className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"><Check className="h-4 w-4" aria-hidden="true" /></button><button type="button" onClick={cancelRowEdit} disabled={rowSaving} aria-label="Cancel row editing" title="Cancel" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"><X className="h-4 w-4" aria-hidden="true" /></button></div> : <button type="button" onClick={() => beginRowEdit(student, latestInvoice)} disabled={!canEditCustomerDetails || editingCustomerId !== null} aria-label={`Edit customer row for ${student.first_name} ${student.last_name}`} title="Edit customer row" className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-slate-800 dark:hover:text-blue-300"><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300">{student.created_at ? formatShortDate(student.created_at.slice(0, 10)) : '—'}</td>
+                          <td className="py-3.5 px-4 font-semibold text-[#28334E] dark:text-white">
+                            {isEditingRow && rowDraft ? <div className="grid min-w-48 gap-1.5"><div className="flex gap-1"><input aria-label="First name" className={rowInputClass} value={rowDraft.details.first_name} onChange={(event) => updateRowDetails({ first_name: event.target.value })} /><input aria-label="Last name" className={rowInputClass} value={rowDraft.details.last_name} onChange={(event) => updateRowDetails({ last_name: event.target.value })} /></div><input aria-label="Customer email" type="email" className={rowInputClass} value={rowDraft.details.email} onChange={(event) => updateRowDetails({ email: event.target.value })} /></div> : <><button type="button" onClick={() => openStudentRecord(student)} className="text-left rtl:text-right hover:text-[#4C8BF5] transition-colors cursor-pointer">{student.first_name} {student.last_name}</button><div className="text-[11px] font-normal text-slate-400 truncate max-w-[190px]">{student.email}</div></>}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            <div className={`flex min-w-44 items-center overflow-hidden rounded-full border ${whatsappColor}`}>
+                              {isEditingRow && rowDraft ? <input aria-label="WhatsApp number" type="tel" className="min-w-0 flex-1 bg-transparent px-3 py-2 text-xs font-semibold text-current outline-none" value={rowDraft.details.whatsapp ?? ''} onChange={(event) => updateRowDetails({ whatsapp: event.target.value })} placeholder="WhatsApp number" /> : whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" aria-label={`Message ${student.first_name} ${student.last_name} on WhatsApp`} title={`Open WhatsApp chat with ${student.whatsapp}`} className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">{student.whatsapp}</a> : <span className="min-w-0 flex-1 truncate px-3 py-1.5 text-[11px] font-semibold">No WhatsApp number</span>}
+                              <span className="w-10 shrink-0 border-l border-current/15">
+                                <ErpSelect aria-label={`WhatsApp follow-up status for ${student.first_name} ${student.last_name}`} title="Change WhatsApp follow-up status" menuWidth={224} className="!min-h-10 !w-10 !min-w-0 !justify-center !gap-0 !rounded-none !border-0 !bg-transparent !p-0 !text-current !shadow-none hover:!bg-black/5 dark:hover:!bg-white/10" displayValue={<span className="sr-only">WhatsApp follow-up status</span>} value={whatsappStatus} disabled={!canEditCustomerDetails || !student.whatsapp || validationSavingId === student.id} onChange={(event) => void saveValidation(student.id, { whatsapp_status: event.target.value as Student['whatsapp_status'] })}>
+                                  <option value="available" data-tone="green">Saved · not contacted</option><option value="contacted" data-tone="blue">Contacted on WhatsApp</option>
+                                </ErpSelect>
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            {customerInvoices.length ? <div className="min-w-52 space-y-2">{customerInvoices.map((invoice) => <div key={invoice.id} className="border-b border-slate-100 pb-1.5 last:border-0 dark:border-slate-700"><button type="button" …945 tokens truncated…t_time && <span className="ml-1 text-[10px] text-slate-400">{invoiceStartItem.service_start_time}</span>}</>}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            {isEditingRow && rowDraft ? <label className="inline-flex min-h-9 items-center gap-2 text-xs text-slate-700 dark:text-slate-200"><input type="checkbox" checked={Boolean(rowDraft.details.needs_accommodation)} onChange={(event) => updateRowDetails({ needs_accommodation: event.target.checked ? 1 : 0 })} className="h-4 w-4 accent-blue-600" />Accommodation required</label> : student.needs_accommodation ? <><span className="text-slate-600 dark:text-slate-300">{[...(latestInvoice?.items ?? [])].filter(i=>i.category==='accommodation').map(i=>i.description).join(', ') || 'Required'}</span><div className="mt-1 text-[10px] text-slate-400">{formatShortDate(student.arrival_date)} → {formatShortDate(student.departure_date)}</div></> : <span className="text-slate-400">No</span>}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            {isEditingRow && rowDraft ? <div className="grid min-w-36 gap-1.5"><label className="text-[10px] text-slate-500">Arrival<ErpDateTimePicker aria-label="Arrival date" type="date" value={rowDraft.details.arrival_date ?? ''} onChange={(event) => updateRowDetails({ arrival_date: event.target.value || null })} className={rowInputClass} /></label><label className="text-[10px] text-slate-500">Check-out<ErpDateTimePicker aria-label="Check-out date" type="date" value={rowDraft.details.departure_date ?? ''} onChange={(event) => updateRowDetails({ departure_date: event.target.value || null })} className={rowInputClass} /></label></div> : student.arrival_date || student.departure_date ? <>{formatShortDate(student.arrival_date)}<span className="text-slate-400"> → </span>{formatShortDate(student.departure_date)}</> : '—'}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            {isEditingRow && rowDraft ? <div className="grid min-w-52 gap-1.5"><div className="grid grid-cols-2 gap-1"><input aria-label="Flight number" className={rowInputClass} placeholder="Flight number" value={rowDraft.details.flight_number ?? ''} onChange={(event) => updateRowDetails({ flight_number: event.target.value })} /><input aria-label="Airline name" className={rowInputClass} placeholder="Airline" value={rowDraft.details.airline_name ?? ''} onChange={(event) => updateRowDetails({ airline_name: event.target.value })} /></div><label className="text-[10px] text-slate-500">Flight arrival<ErpDateTimePicker aria-label="Flight arrival date and time" type="datetime-local" value={rowDraft.details.flight_arrival_at ?? ''} onChange={(event) => updateRowDetails({ flight_arrival_at: event.target.value || null })} className={rowInputClass} /></label><div className="grid grid-cols-2 gap-1"><input aria-label="Hotel name" className={rowInputClass} placeholder="Hotel" value={rowDraft.details.hotel_name ?? ''} onChange={(event) => updateRowDetails({ hotel_name: event.target.value })} /><input aria-label="Assigned driver" className={rowInputClass} placeholder="Driver" value={rowDraft.details.assigned_driver ?? ''} onChange={(event) => updateRowDetails({ assigned_driver: event.target.value })} /></div><textarea aria-label="Transportation requirements" className={rowInputClass} placeholder="Transfer instructions" value={rowDraft.details.transportation_requirements ?? ''} onChange={(event) => updateRowDetails({ transportation_requirements: event.target.value })} /><label className="inline-flex items-center gap-2 text-[11px]"><input type="checkbox" checked={Boolean(rowDraft.details.needs_airport_transfer)} onChange={(event) => { const required = event.target.checked; updateRowDetails({ needs_airport_transfer: required ? 1 : 0 }); setRowDraft((current) => current ? { ...current, transfer_status: required ? 'required' : 'not_required' } : current); }} className="h-4 w-4 accent-blue-600" />Airport transfer required</label><ErpSelect aria-label="Transfer status" value={rowDraft.transfer_status} onChange={(event) => setRowDraft((current) => current ? { ...current, transfer_status: event.target.value as Student['transfer_status'] | '' } : current)} className="min-h-9"><option value="required">Required</option><option value="arranged">Arranged</option><option value="confirm_later">Confirm later</option><option value="not_required">Not required</option></ErpSelect></div> : <><div>{[student.flight_number, student.airline_name].filter(Boolean).join(' | ') || '—'}</div><div className="mt-1 text-[10px]">{formatLocalDateTime(student.flight_arrival_at)}</div><div className="mt-1 text-[10px]">{[student.hotel_name, student.assigned_driver].filter(Boolean).join(' | ')}</div><div className="mt-1 text-[10px]">{student.transportation_requirements}</div><div className="mt-1 text-[10px]">{transferStatus==='required'?'Airport transfer':transferStatus==='arranged'?'Transfer arranged':''}</div></>}
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap font-data text-slate-600 dark:text-slate-300">
+                            {latestInvoice ? <>
+                              {latestInvoice.payments?.length ? <div aria-label="Deposit payment history" className="space-y-1">{latestInvoice.payments.slice().sort((a, b) => b.payment_date.localeCompare(a.payment_date)).map((payment) => <div key={payment.id} className="whitespace-nowrap text-[10px] leading-4" title={`Payment recorded ${formatShortDate(payment.payment_date)} · ${payment.payment_method || 'Payment'}`}><span className="text-slate-500">{formatShortDate(payment.payment_date)}</span><br /><span>{money(payment.amount, payment.currency)}</span></div>)}</div> : <span className="text-slate-400">No payments</span>}
+                              {canRecordDeposit && latestInvoice.total_amount > latestInvoice.paid_amount && <button type="button" className="ml-2 rounded-md px-2 py-1 text-[10px] font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-slate-800" onClick={() => { setDepositInvoiceId(depositInvoiceId === latestInvoice.id ? null : latestInvoice.id); setDepositAmountInput(''); setDepositError(null); }}>Add deposit</button>}
+                              {depositInvoiceId === latestInvoice.id && <div className="mt-2 grid min-w-48 gap-1.5 text-left">
+                                <label className="sr-only" htmlFor={`deposit-amount-${latestInvoice.id}`}>Deposit amount in {latestInvoice.currency}</label>
+                                <input id={`deposit-amount-${latestInvoice.id}`} type="number" min="0.01" max={Math.max(0, latestInvoice.total_amount - latestInvoice.paid_amount)} step="0.01" required value={depositAmountInput} onChange={(event) => setDepositAmountInput(event.target.value)} placeholder={`Amount (${latestInvoice.currency})`} className="min-h-9 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                                <label className="sr-only" htmlFor={`deposit-date-${latestInvoice.id}`}>Payment date</label>
+                                <ErpDateTimePicker id={`deposit-date-${latestInvoice.id}`} type="date" required value={depositDateInput} onChange={(event) => setDepositDateInput(event.target.value)} className="min-h-9 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                                <div className="flex gap-1"><button type="button" onClick={() => void handleDepositSave(latestInvoice)} disabled={depositSaving} className="min-h-8 rounded-md bg-blue-600 px-2 text-[10px] font-semibold text-white disabled:opacity-50">{depositSaving ? 'Saving…' : 'Record'}</button><button type="button" onClick={() => { setDepositInvoiceId(null); setDepositError(null); }} className="min-h-8 rounded-md px-2 text-[10px] text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">Cancel</button></div>
+                                {depositError && <p role="alert" className="text-left text-[10px] text-rose-600">{depositError}</p>}
+                              </div>}
+                            </> : '—'}
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap font-data text-slate-600 dark:text-slate-300">{latestInvoice ? money(Math.max(0, latestInvoice.total_amount - latestInvoice.paid_amount), latestInvoice.currency) : '—'}</td>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            {isEditingRow && rowDraft ? <textarea aria-label="Customer comments" className={`${rowInputClass} min-h-20 min-w-48`} value={rowDraft.details.notes ?? ''} onChange={(event) => updateRowDetails({ notes: event.target.value })} placeholder="Comments" /> : <button type="button" onClick={() => openStudentRecord(student)} className="block max-w-[220px] truncate text-left hover:text-[#4C8BF5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4C8BF5]" title={student.notes || 'Open customer record'}>{student.notes || '—'}</button>}
+                          </td>
+                          {/* legacy cells replaced by ordered customer fields */}
+                          {false && <>
+                          <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                            <span
+                              className="block max-w-[220px] truncate"

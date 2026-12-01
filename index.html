@@ -9,12 +9,57 @@
     <meta property="og:description" content="Secure, responsive ERP and CRM operations system for Freedive Dahab freediving school and center in Dahab, Egypt." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="/brand/icon-black-on-white.png" />
+    <link rel="apple-touch-icon" href="/brand/icon-black-on-white.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+      html, body { min-height: 100%; margin: 0; background: #0f172a; }
+      .erp-boot-screen {
+        box-sizing: border-box;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.5rem;
+        padding: 2rem;
+        background: #0f172a;
+        color: #f8fafc;
+        font: 500 0.95rem/1.5 Manrope, system-ui, sans-serif;
+        text-align: center;
+      }
+      .erp-boot-screen img { display: block; width: min(12rem, 60vw); height: auto; }
+      .erp-boot-status { display: flex; align-items: center; gap: 0.75rem; color: #cbd5e1; }
+      .erp-boot-spinner {
+        width: 1.25rem;
+        height: 1.25rem;
+        border: 2px solid #334155;
+        border-top-color: #4c8bf5;
+        border-radius: 50%;
+        animation: erp-boot-spin 0.8s linear infinite;
+      }
+      .erp-boot-retry { margin: 0; color: #94a3b8; font-size: 0.8rem; }
+      .erp-boot-retry a { color: #93c5fd; text-underline-offset: 0.2em; }
+      @keyframes erp-boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        .erp-boot-spinner { animation: none; border-top-color: #4c8bf5; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="erp-boot-screen" aria-busy="true">
+        <img src="/brand/logo-white.png" alt="Freedive Dahab" />
+        <div class="erp-boot-status" role="status">
+          <span class="erp-boot-spinner" aria-hidden="true"></span>
+          <span>Starting the ERP…</span>
+        </div>
+        <p class="erp-boot-retry">If this screen remains, <a href="/">refresh the page</a>.</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

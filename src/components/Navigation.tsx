@@ -14,11 +14,14 @@ import {
   ShieldAlert,
   Sliders,
   Lock,
+  Bell,
 } from 'lucide-react';
 
 export type NavTab =
   | 'dashboard'
+  | 'invoices'
   | 'students_crm'
+  | 'contacts'
   | 'courses'
   | 'calendar'
   | 'daily_ops'
@@ -27,6 +30,8 @@ export type NavTab =
   | 'payroll'
   | 'equipment'
   | 'audit'
+  | 'notifications'
+  | 'pos'
   | 'settings';
 
 interface NavigationProps {
@@ -46,6 +51,7 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   // Role permissions check for navigation visibility / lock indicators
   const canAccessFinance = ['owner', 'finance'].includes(userRole);
+  const canAccessCustomerRequests = canAccessFinance || userRole === 'front_desk_crm';
   const canAccessPayroll = ['owner', 'finance', 'hr'].includes(userRole);
   const canAccessAudit = userRole === 'owner';
 
@@ -56,19 +62,22 @@ export const Navigation: React.FC<NavigationProps> = ({
     locked?: boolean;
     lockReason?: string;
   }[] = [
-    { id: 'dashboard', label: t.navDashboard, icon: LayoutDashboard },
+    { id: 'dashboard', label: 'Daily Dashboard & Finance', icon: LayoutDashboard },
+    { id: 'invoices', label: 'Invoices & Bills', icon: Receipt, locked: !canAccessFinance, lockReason: 'Owner & Finance only' },
+    { id: 'calendar', label: 'Planner', icon: Calendar },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
+    {
+      id: 'pos',
+      label: 'Point of sale',
+      icon: Receipt,
+      locked: !['owner', 'finance', 'front_desk_crm'].includes(userRole),
+      lockReason: 'Owner, Finance & Front Desk only',
+    },
     { id: 'students_crm', label: t.navStudentsCRM, icon: Users },
+    { id: 'contacts', label: 'Contacts', icon: Users },
     { id: 'courses', label: t.navCourses, icon: GraduationCap },
-    { id: 'calendar', label: t.navCalendar, icon: Calendar },
     { id: 'daily_ops', label: t.navDailyOps, icon: Anchor },
     { id: 'staff', label: t.navStaff, icon: UserCheck },
-    {
-      id: 'finance',
-      label: t.navFinance,
-      icon: Receipt,
-      locked: !canAccessFinance,
-      lockReason: 'Owner & Finance only',
-    },
     {
       id: 'payroll',
       label: t.navPayroll,
